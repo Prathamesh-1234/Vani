@@ -1,0 +1,49 @@
+# Vani execution plan
+
+**Progress** · 9 of 25 steps complete (36% by checklist count). **16 steps remaining.** Steps vary in effort.
+
+**Next open step** · 09, verify the calculator screen on Android. Start with laptop-based work. Device verification starts at step 12.
+
+Use [PRD.md](PRD.md) for requirements and release thresholds. Tick a step and strike through its title once its completion check passes. Record the date and a link to the relevant build, test result, or document. Update the counts and next open step in the same edit. Keep blocked steps unchecked and record the blocker beside them.
+
+## Phase 1 · Define the product and prepare the workspace
+
+- [x] **01** ~~Inspect existing Android setup and reference app~~ — SDK, build tools and reuse opportunities recorded in the [tooling inventory](research/android-reference-inventory.md).
+- [x] **02** ~~Research architecture and constraints~~ — Findings stored in [architecture discovery](research/architecture-discovery.md) and the [decision notes](research/voice-assistant-decisions.md).
+- [x] **03** ~~Draft and review the PRD~~ — [PRD](PRD.md) covers product scope, acceptance conditions, unresolved approvals, and release gates. Status remains proposed.
+- [x] **04** ~~Illustrate the architecture and action flows~~ — [Voice architecture](visuals/vani-voice-architecture.png) and [tool decisions](visuals/vani-tool-decisions.png) saved in the workspace.
+- [x] **05** ~~Set up the project folders~~ — Android source sets, backend, evaluation, research, and visuals are documented in the [README](README.md).
+
+## Phase 2 · Build and test on the laptop
+
+- [x] **06** ~~Scaffold the Android app~~ — Verified 3 December 2026. [Debug APK](android/app/build/outputs/apk/debug/app-debug.apk) built successfully and [local smoke test](android/app/build/reports/tests/testDebugUnitTest/index.html) passed. Starter application ID is com.vani.assistant.
+- [x] **07** ~~Build the session controller~~ — Verified 3 December 2026. [JVM tests](android/app/src/test/java/com/vani/assistant/SessionControllerTest.kt) cover canceled turns, stale callbacks, and releasing capture on stop.
+- [x] **08** ~~Define tools and action policy~~ — Verified 3 December 2026. [JVM tests](android/app/src/test/java/com/vani/assistant/ToolsTest.kt) verify typed requests, scope checks, exact calendar confirmation, and duplicate handling with a fake provider.
+- [ ] **09** **Deliver the text-to-calculator flow.** Route text to a deterministic calculator, then display and format the result for speech. The screen builds and routing tests pass. Verify valid and invalid inputs through the installed app.
+- [ ] **10** **Add the model adapters and evaluation fixtures.** Make recognition, synthesis, local inference, and speaker matching replaceable. Record candidate runtime and licensing details. Initial adapter boundaries and fixtures are in place. Integrate real runtimes and verify the multilingual and unknown-speaker cases.
+- [x] **11** ~~Prepare the device test protocol~~ — Verified 3 December 2026. [Protocol and matrices](evaluation/device-benchmarks/PROTOCOL.md) specify the procedures and release evidence.
+
+## Phase 3 · Prove the voice and model path on hardware
+
+Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. The phone is currently disconnected.
+
+- [ ] **12** **Prove Bluetooth audio routing.** Install the debug app, verify the actual capture and playback endpoints, and test route changes, incoming calls, disconnects, and phone-mic fallback.
+- [ ] **13** **Prove the spoken calculator flow and barge-in.** Run earbud mic → streaming recognition → calculator → synthesis → earbud playback. Interrupt a reply and record the audible stop and next-turn behavior.
+- [ ] **14** **Validate hands-free activation.** Test wake word, exposed earbud gestures, and manual activation in unlocked and locked conditions. Measure false wakes and misses and publish the supported combinations.
+- [ ] **15** **Benchmark and select the shipping voice and LLM stack.** Compare candidate accuracy, time to first audible response, interruption performance, peak memory, battery, and thermal behavior with concurrent speech processing. Record model choice and approved release thresholds.
+
+## Phase 4 · Implement production workflows
+
+- [ ] **16** **Ship local Android tools in the pilot build.** Add notes, calendar read and confirmed write, scoped contacts, dialer handoff, and navigation handoff. Verify success, denial, ambiguity, retries, and confirmation through the app.
+- [ ] **17** **Build the online gateway and integrations.** Approve providers and data handling, then implement authenticated web search with sources, Places and Routes where in scope, quotas, and timeouts. Verify local functionality when the gateway fails. Enable online inference or speech only after approval and user opt-in.
+- [ ] **18** **Implement language coverage and fallback.** Add detection, language override, offline voices or downloadable packs, and permitted online or text fallback. Certify end-to-end recognition, tool accuracy, and replies per advertised language.
+- [ ] **19** **Implement editable long-term memory.** Store notes and preferences in Room with provenance, retention, correction, and deletion. Verify stale data handling and isolation between profiles.
+- [ ] **20** **Implement consent-based speaker profiles.** Add enrollment, Unknown handling, attribution correction, and deletion. Measure false and missed matches through real earbuds. Verify that voice matches cannot grant access to private data.
+- [ ] **21** **Complete production UX and accessibility.** Test onboarding, session indicators, text input, readable results, confirmation, and denied-permission recovery. Verify keyboard, screen reader, and microphone-off controls.
+- [ ] **22** **Harden privacy, security, and operations.** Verify encryption, sensitive log redaction, replay and prompt-injection handling, secrets management, and model download integrity and rollback where applicable. Record evidence for the PRD blocking cases.
+
+## Phase 5 · Pilot and release review
+
+- [ ] **23** **Run the release evaluation.** Deliver a report against the PRD for supported-tool success, p95 audio timing, lock-screen and headset coverage, multilingual quality, speaker and memory behavior, and 30-minute device stability.
+- [ ] **24** **Run a limited pilot and fix blockers.** Test real workflows with approved participants. Capture reproducible issues, fix launch blockers, and rerun relevant evaluations and privacy checks.
+- [ ] **25** **Complete release sign-off.** Record approved scope, supported headset and language matrix, model and provider decisions, release package, and recovery instructions. Close after product and engineering sign off on the pilot results.

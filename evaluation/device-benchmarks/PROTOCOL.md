@@ -1,0 +1,26 @@
+# Device verification protocol
+
+Use the 6 GB Galaxy M35. Capture phone model, Android and One UI versions, build identifier, model artifact hashes, TTS voice, headset model and firmware, battery level, charge state, and ambient conditions. Record runs with synthetic commands or consenting participants.
+
+| Check | Procedure | Evidence |
+|---|---|---|
+| Input and output routes | Pair the headset, start a session, and record Android’s actual capture and playback endpoints. Repeat with an output-only device, headset disconnect, incoming call, and reconnection. | Route changes, timestamps, recovery outcome, and whether the mic was released. |
+| Activation | Exercise each wake, gesture, and manual method with screen unlocked and locked. Run a separate background playback or conversation session to observe false wakes. | Attempts, successes, misses, duplicate starts, and false wakes per listening hour. |
+| Time to first audible response | Record prompt and earbud output on one external recording clock. Mark the last speech sample and the first audible reply. Run 30 warm repeats per simple command and report cold starts separately. | Raw timings, median and p95, route and model, plus success and timeout counts. |
+| Interruption | Play a long assistant reply and speak a fixed follow-up while it plays. Mark user speech onset and the last audible sample of the canceled reply. Include playback-only negative controls. | Raw timings, median and p95, false stops, missed stops, and stale replies. |
+| Sustained load | Run a scripted mixed workload for 30 minutes with speech components active. Compare with an idle baseline under the same conditions. Record process memory with adb shell dumpsys meminfo and thermal state with adb shell dumpsys thermalservice where exposed. | Peak process memory, battery delta, thermal observations, latency drift, crashes, and stuck microphone incidents. |
+| Language and speaker quality | Use held-out commands containing names, numbers, and code-switching. Include known and unknown speakers, noise, and overlapping talk. Record language, tool intent, outcome, and speaker attribution separately. | Expected and actual intent and results, entity errors, false and missed speaker matches. |
+
+## Accessory matrix
+
+| Phone build | Headset and firmware | Input route | Output route | Duplex | Locked wake | Locked gesture | Recovery | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending |
+
+## Language matrix
+
+| Input language or pair | ASR engine and model | Reply voice | Offline or online | Critical entities | Tool outcome | Evidence |
+|---|---|---|---|---|---|---|
+| Pending | Pending | Pending | Pending | Pending | Pending | Pending |
+
+Use the PRD targets for review. Report failures and unsupported combinations with the successful trials. The matrices are empty until measurements exist.
