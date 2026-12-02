@@ -34,3 +34,7 @@ This smoke path uses Android's on-device recognizer and installed offline TTS. R
 ## Simulated turn and route checks
 
 The JVM tests exercise a finalized transcript arriving after cancellation, a delayed model reply, interruption during playback, stale playback completion, route confirmation, selection timeout, headset disconnect, and a request to use an output-only route. An explicit fallback state requires the owning app to offer phone-mic capture and obtain the user's choice. Android audio-focus, actual capture and output endpoints, and microphone restart still require the live session and device checks.
+
+## PCM input verification
+
+The streaming input adapter requests 16 kHz mono signed 16-bit samples. When integrating it into the device harness, pass the selected microphone input ID and record the active input ID separately from the selected communication output ID. Confirm that positive reads from a mismatched input fail before the frame reaches recognition. Unplug the headset during capture and verify release with no implicit switch to a different microphone. Repeat after explicit phone-mic selection. Verify cancellation through the capture worker and record the largest observed delay from stop request to microphone release.
