@@ -30,3 +30,7 @@ Use the PRD targets for review. Report failures and unsupported combinations wit
 Install the debug APK. Confirm that typed inputs work before granting microphone access. Try 18% of 740 and 6 / 0 and verify 133.2 and a divide-by-zero message. Tap the microphone control, allow access, and say “What is 18 percent of 740?” Confirm the transcript, displayed result, and audible reply when an offline English voice is installed. Repeat with microphone access denied, the offline recognizer unavailable, and an offline voice unavailable. While listening, cancel or background the app and confirm the mic is released and no late result appears.
 
 This smoke path uses Android's on-device recognizer and installed offline TTS. Record the actual audio endpoints separately because this path does not select a communications route.
+
+## Simulated turn and route checks
+
+The JVM tests exercise a finalized transcript arriving after cancellation, a delayed model reply, interruption during playback, stale playback completion, route confirmation, selection timeout, headset disconnect, and a request to use an output-only route. An explicit fallback state requires the owning app to offer phone-mic capture and obtain the user's choice. Android audio-focus, actual capture and output endpoints, and microphone restart still require the live session and device checks.

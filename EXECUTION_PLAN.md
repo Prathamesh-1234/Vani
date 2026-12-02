@@ -20,14 +20,14 @@ Use [PRD.md](PRD.md) for requirements and release thresholds. Tick a step and st
 - [x] **07** ~~Build the session controller~~ — Verified 3 December 2026. [JVM tests](android/app/src/test/java/com/vani/assistant/SessionControllerTest.kt) cover canceled turns, stale callbacks, and releasing capture on stop.
 - [x] **08** ~~Define tools and action policy~~ — Verified 3 December 2026. [JVM tests](android/app/src/test/java/com/vani/assistant/ToolsTest.kt) verify typed requests, scope checks, exact calendar confirmation, and duplicate handling with a fake provider.
 - [ ] **09** **Deliver the text-to-calculator flow.** Route text to a deterministic calculator, then display and format the result for speech. Verify routing with local tests now and defer the installed-screen check to the final device pass.
-- [ ] **10** **Add the model adapters and evaluation fixtures.** Make recognition, synthesis, local inference, and speaker matching replaceable. Record candidate runtime and licensing details. Initial adapter boundaries and fixtures are in place. A foreground English calculator trial uses Android on-device recognition and an installed offline voice. Streaming ASR, local LLM, and speaker runtime integrations remain open.
+- [ ] **10** **Add the model adapters and evaluation fixtures.** Make recognition, synthesis, local inference, and speaker matching replaceable. Record candidate runtime and licensing details. Initial adapter boundaries and fixtures are in place. A foreground English calculator trial uses Android on-device recognition and an installed offline voice. The streaming turn pipeline is covered with fake speech events, fake playback, and a fake reply engine. Streaming ASR, local LLM, and speaker runtime integrations remain open.
 - [x] **11** ~~Prepare the device test protocol~~ — Verified 3 December 2026. [Protocol and matrices](evaluation/device-benchmarks/PROTOCOL.md) specify the procedures and release evidence.
 
 ## Phase 3 · Prove the voice and model path on hardware
 
 Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. The phone is currently disconnected.
 
-- [ ] **12** **Prove Bluetooth audio routing.** Install the debug app, verify the actual capture and playback endpoints, and test route changes, incoming calls, disconnects, and phone-mic fallback.
+- [ ] **12** **Prove Bluetooth audio routing.** Install the debug app, verify the actual capture and playback endpoints, and test route changes, incoming calls, disconnects, and phone-mic fallback. The communication-device adapter and tested route state machine are available for integration with live audio capture.
 - [ ] **13** **Prove the spoken calculator flow and barge-in.** Run earbud mic → streaming recognition → calculator → synthesis → earbud playback. Interrupt a reply and record the audible stop and next-turn behavior.
 - [ ] **14** **Validate hands-free activation.** Test wake word, exposed earbud gestures, and manual activation in unlocked and locked conditions. Measure false wakes and misses and publish the supported combinations.
 - [ ] **15** **Benchmark and select the shipping voice and LLM stack.** Compare candidate accuracy, time to first audible response, interruption performance, peak memory, battery, and thermal behavior with concurrent speech processing. Record model choice and approved release thresholds.

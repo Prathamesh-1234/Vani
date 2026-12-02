@@ -93,9 +93,12 @@ class CalculatorRouter(private val executor: ToolExecutor = ToolExecutor()) {
         RegexOption.IGNORE_CASE,
     )
 
-    fun answer(input: String): ToolResult {
+    fun answer(input: String): ToolResult = tryAnswer(input)
+        ?: ToolResult.Rejected("Enter a calculation such as 18% of 740 or 12 / 3.")
+
+    fun tryAnswer(input: String): ToolResult? {
         val match = if (input.length <= 160) expression.matchEntire(input.trim()) else null
-        if (match == null) return ToolResult.Rejected("Enter a calculation such as 18% of 740 or 12 / 3.")
+        if (match == null) return null
         val (left, operator, right) = match.destructured
         val operation = when (operator.lowercase().replace(Regex("\\s+"), " ")) {
             "+", "plus" -> Operation.Add
