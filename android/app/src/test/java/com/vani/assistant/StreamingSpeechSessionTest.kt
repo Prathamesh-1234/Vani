@@ -45,7 +45,7 @@ class StreamingSpeechSessionTest {
             this.samples.addAll(samples.map(Short::toInt))
         }
         override val endpoint: Boolean get() = samples.size == 4
-        override fun finish() = Transcript("18% of 740", "en")
+        override fun finish() = Transcript("WHAT IS EIGHTEEN PER CENT OF SEVEN HUNDRED AND FORTY", "en")
         override fun close() { closes++ }
     }
 }

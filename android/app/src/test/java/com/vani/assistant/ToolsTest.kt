@@ -6,6 +6,17 @@ import org.junit.Test
 
 class ToolsTest {
     @Test
+    fun spokenNumbersAreParsedWithoutAcceptingMalformedOperands() {
+        val router = CalculatorRouter()
+        assertEquals(ToolResult.Answer("133.2"), router.answer("WHAT IS EIGHTEEN PER CENT OF SEVEN HUNDRED AND FORTY"))
+        assertEquals(ToolResult.Answer("42"), router.answer("twenty-one times two"))
+        assertEquals(ToolResult.Answer("200"), router.answer("calculate two hundred plus zero"))
+        assertEquals(null, router.tryAnswer("two hundred and plus four"))
+        assertEquals(null, router.tryAnswer("three and one plus four"))
+        assertEquals(null, router.tryAnswer("twenty-one"))
+    }
+
+    @Test
     fun calculatorRoutesSupportedRequestsAndRejectsAmbiguity() {
         val router = CalculatorRouter()
         assertEquals(ToolResult.Answer("133.2"), router.answer("What's 18 percent of 740?"))
