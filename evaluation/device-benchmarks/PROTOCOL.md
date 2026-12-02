@@ -38,3 +38,7 @@ The JVM tests exercise a finalized transcript arriving after cancellation, a del
 ## PCM input verification
 
 The streaming input adapter requests 16 kHz mono signed 16-bit samples. When integrating it into the device harness, pass the selected microphone input ID and record the active input ID separately from the selected communication output ID. Confirm that positive reads from a mismatched input fail before the frame reaches recognition. Unplug the headset during capture and verify release with no implicit switch to a different microphone. Repeat after explicit phone-mic selection. Verify cancellation through the capture worker and record the largest observed delay from stop request to microphone release.
+
+## PCM output verification
+
+Use a known PCM reply on the selected communication route. Record the audible reply and compare the moment the software reports that queued samples have drained with the physical last sound. Interrupt during a long reply and verify that queued audio is discarded and a late synthesis frame from that utterance cannot play. Repeat across disconnect and route recovery. The JVM fake sink tests only sample accounting, cancellation, and release. Earbud buffering and audible timing need the hardware pass.
