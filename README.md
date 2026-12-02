@@ -25,3 +25,11 @@ From the android directory in PowerShell:
     .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 
 The debug APK is generated at android/app/build/outputs/apk/debug/app-debug.apk. This command runs without a connected phone.
+### Optional sherpa-onnx debug build
+
+From the Android directory, run:
+
+    .\setup-sherpa.ps1
+    .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest -PwithSherpa=true
+
+The setup script downloads the official sherpa-onnx 2.0.3 Android AAR and checks the published SHA-256. The opt-in build compiles the streaming recognizer adapter against that runtime. The ordinary debug build remains available without the AAR. Model files must be provisioned separately. See [model candidates](evaluation/MODEL_CANDIDATES.md).
