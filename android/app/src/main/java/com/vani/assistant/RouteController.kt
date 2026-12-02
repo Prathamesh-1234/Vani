@@ -45,6 +45,10 @@ class RouteController(
         }
     }
 
+    fun routeLost() {
+        if (state is RouteState.Selecting || state is RouteState.Active) selectionFailed()
+    }
+
     fun selectionTimedOut() {
         if (state is RouteState.Selecting) selectionFailed()
     }
@@ -71,4 +75,13 @@ class RouteController(
         state = next
         onChanged(next)
     }
+}
+
+internal data class HeadsetInput(val id: Int, val address: String)
+
+internal fun selectHeadsetInput(outputAddress: String, inputs: List<HeadsetInput>): Int? {
+    if (outputAddress.isEmpty()) return inputs.singleOrNull()?.id
+    val addressed = inputs.filter { it.address == outputAddress }
+    if (addressed.isNotEmpty()) return addressed.singleOrNull()?.id
+    return inputs.singleOrNull()?.takeIf { it.address.isEmpty() }?.id
 }

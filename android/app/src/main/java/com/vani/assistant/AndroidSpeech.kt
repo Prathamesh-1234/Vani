@@ -2,6 +2,7 @@ package com.vani.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -60,7 +61,10 @@ class AndroidCommandRecognizer(private val context: Context) {
     }
 }
 
-class OfflineSpeechOutput(context: Context) : AutoCloseable {
+class OfflineSpeechOutput(
+    context: Context,
+    private val communicationAudio: Boolean = false,
+) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var ready = false
@@ -74,7 +78,12 @@ class OfflineSpeechOutput(context: Context) : AutoCloseable {
                     !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language &&
                         TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
                 }.maxByOrNull { it.locale == Locale.US }
-                ready = voice != null && initialized.setVoice(voice) == TextToSpeech.SUCCESS
+                val attributes = AudioAttributes.Builder()
+                    .setUsage(if (communicationAudio) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                ready = voice != null && initialized.setVoice(voice) == TextToSpeech.SUCCESS &&
+                    initialized.setAudioAttributes(attributes) == TextToSpeech.SUCCESS
             }
         }
     }

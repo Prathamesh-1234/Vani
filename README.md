@@ -42,4 +42,4 @@ Run the Windows smoke script to provision the verified English model locally, th
     .\setup-sherpa.ps1
     .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest -PwithSherpa=true -PwithSherpaModel=true
 
-Only the opt-in debug APK includes the four model files. The build verifies their SHA-256 digests before packaging. The lab can be opened from Vani's calculator screen. It selects the phone microphone, runs a single English calculation in the foreground, and uses Android's installed offline voice to read the result. No model or SDK archive is committed. The lab is for evaluation while model licensing and distribution are reviewed.
+Only the opt-in debug APK includes the four model files. The build verifies their SHA-256 digests before packaging. The lab can be opened from Vani's calculator screen. It can use the phone mic or request a supported headset communication route. It runs a single English calculation in the foreground and uses Android's installed offline voice to read the result. No model or SDK archive is committed. The lab is for evaluation while model licensing and distribution are reviewed.

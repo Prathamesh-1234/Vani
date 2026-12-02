@@ -8,6 +8,27 @@ class RouteControllerTest {
     private val speaker = CommunicationRoute(7, "Phone", false)
 
     @Test
+    fun selectsOnlyAnUnambiguousHeadsetInput() {
+        val left = HeadsetInput(8, "A")
+        val right = HeadsetInput(9, "B")
+        assertEquals(9, selectHeadsetInput("B", listOf(left, right)))
+        assertEquals(null, selectHeadsetInput("B", listOf(left)))
+        assertEquals(null, selectHeadsetInput("", listOf(left, right)))
+        assertEquals(10, selectHeadsetInput("A", listOf(HeadsetInput(10, ""))))
+    }
+
+    @Test
+    fun losingRouteWhileSelectingClearsRequestAndRejectsLateConfirmation() {
+        val ports = FakeRoutes(headset)
+        val controller = RouteController(ports) {}
+        controller.selectHeadset(headset.id)
+        controller.routeLost()
+        controller.routeChanged(headset.id)
+        assertEquals(RouteState.PhoneFallbackRequired, controller.state)
+        assertEquals(1, ports.clearCount)
+    }
+
+    @Test
     fun asksForExplicitFallbackAfterConfirmedHeadsetDisconnect() {
         val ports = FakeRoutes(headset, speaker)
         val controller = RouteController(ports) {}
