@@ -24,3 +24,9 @@ Use the 6 GB Galaxy M35. Capture phone model, Android and One UI versions, build
 | Pending | Pending | Pending | Pending | Pending | Pending | Pending |
 
 Use the PRD targets for review. Report failures and unsupported combinations with the successful trials. The matrices are empty until measurements exist.
+
+## Foreground calculator smoke check
+
+Install the debug APK. Confirm that typed inputs work before granting microphone access. Try 18% of 740 and 6 / 0 and verify 133.2 and a divide-by-zero message. Tap the microphone control, allow access, and say “What is 18 percent of 740?” Confirm the transcript, displayed result, and audible reply when an offline English voice is installed. Repeat with microphone access denied, the offline recognizer unavailable, and an offline voice unavailable. While listening, cancel or background the app and confirm the mic is released and no late result appears.
+
+This smoke path uses Android's on-device recognizer and installed offline TTS. Record the actual audio endpoints separately because this path does not select a communications route.

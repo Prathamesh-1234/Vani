@@ -1,6 +1,10 @@
 package com.vani.assistant
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.SpeechRecognizer
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,29 +39,105 @@ import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     private val router = CalculatorRouter()
+    private lateinit var recognizer: AndroidCommandRecognizer
+    private lateinit var speech: OfflineSpeechOutput
+    private var listening by mutableStateOf(false)
+    private var spokenInput by mutableStateOf<String?>(null)
+    private var voiceMessage by mutableStateOf<String?>(null)
+
+    private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceInput()
+        else voiceMessage = getString(R.string.microphone_denied)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        recognizer = AndroidCommandRecognizer(this)
+        speech = OfflineSpeechOutput(this)
         enableEdgeToEdge()
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    CalculatorScreen(router::answer)
+                    CalculatorScreen(
+                        calculate = router::answer,
+                        listening = listening,
+                        voiceMessage = voiceMessage,
+                        spokenInput = spokenInput,
+                        onVoiceInputConsumed = { spokenInput = null },
+                        onMicrophoneClick = ::toggleVoiceInput,
+                        onSpeak = { text ->
+                            voiceMessage = if (speech.speak(text)) null else getString(R.string.offline_voice_unavailable)
+                        },
+                    )
                 }
             }
         }
     }
+
+    private fun toggleVoiceInput() {
+        if (listening) {
+            recognizer.stop()
+            listening = false
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startVoiceInput()
+        } else {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startVoiceInput() {
+        speech.stop()
+        voiceMessage = null
+        listening = recognizer.listen(
+            onTranscript = {
+                listening = false
+                spokenInput = it
+            },
+            onFailure = { error ->
+                listening = false
+                voiceMessage = getString(
+                    when (error) {
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> R.string.offline_recognition_unavailable
+                        else -> R.string.recognition_failed
+                    },
+                )
+            },
+        )
+        if (!listening) voiceMessage = getString(R.string.offline_recognition_unavailable)
+    }
+
+    override fun onStop() {
+        recognizer.stop()
+        speech.stop()
+        listening = false
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        speech.close()
+        super.onDestroy()
+    }
 }
 
 @Composable
-private fun CalculatorScreen(calculate: (String) -> ToolResult) {
+private fun CalculatorScreen(
+    calculate: (String) -> ToolResult,
+    listening: Boolean,
+    voiceMessage: String?,
+    spokenInput: String?,
+    onVoiceInputConsumed: () -> Unit,
+    onMicrophoneClick: () -> Unit,
+    onSpeak: (String) -> Unit,
+) {
     var input by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
     var isError by rememberSaveable { mutableStateOf(false) }
-    val submit = {
+    fun submit(readAloud: Boolean = false) {
         when (val result = calculate(input)) {
             is ToolResult.Answer -> {
                 message = result.display
+                if (readAloud) onSpeak(result.spoken)
                 isError = false
             }
             is ToolResult.Rejected -> {
@@ -64,6 +145,14 @@ private fun CalculatorScreen(calculate: (String) -> ToolResult) {
                 isError = true
             }
             ToolResult.ConfirmationRequired -> Unit
+        }
+    }
+
+    LaunchedEffect(spokenInput) {
+        if (spokenInput != null) {
+            input = spokenInput
+            submit(readAloud = true)
+            onVoiceInputConsumed()
         }
     }
 
@@ -88,9 +177,13 @@ private fun CalculatorScreen(calculate: (String) -> ToolResult) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
-            Button(onClick = submit, enabled = input.isNotBlank()) {
+            Button(onClick = { submit() }, enabled = input.isNotBlank() && !listening) {
                 Text(stringResource(R.string.calculate))
             }
+            Button(onClick = onMicrophoneClick) {
+                Text(stringResource(if (listening) R.string.stop_listening else R.string.speak_calculation))
+            }
+            if (voiceMessage != null) Text(voiceMessage)
             if (message.isNotEmpty()) {
                 Text(
                     text = message,

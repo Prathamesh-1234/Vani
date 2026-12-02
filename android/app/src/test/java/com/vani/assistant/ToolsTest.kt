@@ -10,6 +10,8 @@ class ToolsTest {
         val router = CalculatorRouter()
         assertEquals(ToolResult.Answer("133.2"), router.answer("What's 18 percent of 740?"))
         assertEquals(ToolResult.Answer("0.3"), router.answer("0.1 + 0.2"))
+        assertEquals(ToolResult.Answer("12"), router.answer("What's 7 PLUS 5?"))
+        assertEquals(ToolResult.Answer("4"), router.answer("12 divided by 3"))
         assertEquals(ToolResult.Answer("-2"), router.answer("-6 / 3"))
         assertEquals(ToolResult.Rejected("Cannot divide by zero."), router.answer("6 / 0"))
         assertTrue(router.answer("5 or 10 percent") is ToolResult.Rejected)

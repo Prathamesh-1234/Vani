@@ -2,7 +2,7 @@
 
 **Progress** · 9 of 25 steps complete (36% by checklist count). **16 steps remaining.** Steps vary in effort.
 
-**Next open step** · 09, verify the calculator screen on Android. Start with laptop-based work. Device verification starts at step 12.
+**Next open step** · 09, finish the calculator acceptance check during the final device pass. Laptop work can proceed in parallel.
 
 Use [PRD.md](PRD.md) for requirements and release thresholds. Tick a step and strike through its title once its completion check passes. Record the date and a link to the relevant build, test result, or document. Update the counts and next open step in the same edit. Keep blocked steps unchecked and record the blocker beside them.
 
@@ -19,8 +19,8 @@ Use [PRD.md](PRD.md) for requirements and release thresholds. Tick a step and st
 - [x] **06** ~~Scaffold the Android app~~ — Verified 3 December 2026. [Debug APK](android/app/build/outputs/apk/debug/app-debug.apk) built successfully and [local smoke test](android/app/build/reports/tests/testDebugUnitTest/index.html) passed. Starter application ID is com.vani.assistant.
 - [x] **07** ~~Build the session controller~~ — Verified 3 December 2026. [JVM tests](android/app/src/test/java/com/vani/assistant/SessionControllerTest.kt) cover canceled turns, stale callbacks, and releasing capture on stop.
 - [x] **08** ~~Define tools and action policy~~ — Verified 3 December 2026. [JVM tests](android/app/src/test/java/com/vani/assistant/ToolsTest.kt) verify typed requests, scope checks, exact calendar confirmation, and duplicate handling with a fake provider.
-- [ ] **09** **Deliver the text-to-calculator flow.** Route text to a deterministic calculator, then display and format the result for speech. The screen builds and routing tests pass. Verify valid and invalid inputs through the installed app.
-- [ ] **10** **Add the model adapters and evaluation fixtures.** Make recognition, synthesis, local inference, and speaker matching replaceable. Record candidate runtime and licensing details. Initial adapter boundaries and fixtures are in place. Integrate real runtimes and verify the multilingual and unknown-speaker cases.
+- [ ] **09** **Deliver the text-to-calculator flow.** Route text to a deterministic calculator, then display and format the result for speech. Verify routing with local tests now and defer the installed-screen check to the final device pass.
+- [ ] **10** **Add the model adapters and evaluation fixtures.** Make recognition, synthesis, local inference, and speaker matching replaceable. Record candidate runtime and licensing details. Initial adapter boundaries and fixtures are in place. A foreground English calculator trial uses Android on-device recognition and an installed offline voice. Streaming ASR, local LLM, and speaker runtime integrations remain open.
 - [x] **11** ~~Prepare the device test protocol~~ — Verified 3 December 2026. [Protocol and matrices](evaluation/device-benchmarks/PROTOCOL.md) specify the procedures and release evidence.
 
 ## Phase 3 · Prove the voice and model path on hardware

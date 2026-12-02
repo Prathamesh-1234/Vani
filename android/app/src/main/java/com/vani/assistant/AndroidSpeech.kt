@@ -1,0 +1,94 @@
+package com.vani.assistant
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+/** Foreground, single-command recognizer. Its callbacks and lifecycle stay on the main thread. */
+class AndroidCommandRecognizer(private val context: Context) {
+    private var recognizer: SpeechRecognizer? = null
+    private var generation = 0L
+
+    fun listen(onTranscript: (String) -> Unit, onFailure: (Int) -> Unit): Boolean {
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
+        stop()
+        val request = generation
+        val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        recognizer = engine
+        engine.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle) {
+                if (request != generation) return
+                val transcript = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                stop()
+                if (transcript.isNullOrBlank()) onFailure(SpeechRecognizer.ERROR_NO_MATCH)
+                else onTranscript(transcript)
+            }
+
+            override fun onError(error: Int) {
+                if (request != generation) return
+                stop()
+                onFailure(error)
+            }
+
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+        })
+        return true
+    }
+
+    fun stop() {
+        generation++
+        recognizer?.destroy()
+        recognizer = null
+    }
+}
+
+class OfflineSpeechOutput(context: Context) : AutoCloseable {
+    private val main = Handler(Looper.getMainLooper())
+    private var engine: TextToSpeech? = null
+    private var ready = false
+
+    init {
+        engine = TextToSpeech(context.applicationContext) { status ->
+            main.post {
+                val initialized = engine ?: return@post
+                if (status != TextToSpeech.SUCCESS) return@post
+                val voice = initialized.voices.orEmpty().filter {
+                    !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                }.maxByOrNull { it.locale == Locale.US }
+                ready = voice != null && initialized.setVoice(voice) == TextToSpeech.SUCCESS
+            }
+        }
+    }
+
+    fun speak(text: String): Boolean =
+        ready && engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "calculation") == TextToSpeech.SUCCESS
+
+    fun stop() {
+        engine?.stop()
+    }
+
+    override fun close() {
+        ready = false
+        engine?.shutdown()
+        engine = null
+    }
+}

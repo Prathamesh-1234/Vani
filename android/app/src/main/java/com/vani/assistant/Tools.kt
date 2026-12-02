@@ -89,7 +89,7 @@ class ToolExecutor(
 class CalculatorRouter(private val executor: ToolExecutor = ToolExecutor()) {
     private val number = """([+-]?(?:\d+(?:\.\d+)?|\.\d+))"""
     private val expression = Regex(
-        """^(?:what(?:'s| is)\s+|calculate\s+)?$number\s*(%\s*of|percent\s+of|[+\-*/×÷])\s*$number\s*\??$""",
+        """^(?:what(?:'s| is)\s+|calculate\s+)?$number\s*(%\s*of|percent\s+of|plus|minus|times|multiplied\s+by|divided\s+by|[+\-*/×÷])\s*$number\s*\??$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -97,11 +97,11 @@ class CalculatorRouter(private val executor: ToolExecutor = ToolExecutor()) {
         val match = if (input.length <= 160) expression.matchEntire(input.trim()) else null
         if (match == null) return ToolResult.Rejected("Enter a calculation such as 18% of 740 or 12 / 3.")
         val (left, operator, right) = match.destructured
-        val operation = when (operator) {
-            "+" -> Operation.Add
-            "-" -> Operation.Subtract
-            "*", "×" -> Operation.Multiply
-            "/", "÷" -> Operation.Divide
+        val operation = when (operator.lowercase().replace(Regex("\\s+"), " ")) {
+            "+", "plus" -> Operation.Add
+            "-", "minus" -> Operation.Subtract
+            "*", "×", "times", "multiplied by" -> Operation.Multiply
+            "/", "÷", "divided by" -> Operation.Divide
             else -> Operation.PercentOf
         }
         return executor.execute(ToolRequest.Calculate(Calculation(left.toBigDecimal(), operation, right.toBigDecimal())))
