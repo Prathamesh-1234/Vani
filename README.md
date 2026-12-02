@@ -33,3 +33,13 @@ From the Android directory, run:
     .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest -PwithSherpa=true
 
 The setup script downloads the official sherpa-onnx 2.0.3 Android AAR and checks the published SHA-256. The opt-in build compiles the streaming recognizer adapter against that runtime. The ordinary debug build remains available without the AAR. Model files must be provisioned separately. See [model candidates](evaluation/MODEL_CANDIDATES.md).
+
+### Streaming calculator lab
+
+Run the Windows smoke script to provision the verified English model locally, then build the lab variant from the Android directory:
+
+    ..\evaluation\device-benchmarks\zipformer-smoke.ps1
+    .\setup-sherpa.ps1
+    .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest -PwithSherpa=true -PwithSherpaModel=true
+
+Only the opt-in debug APK includes the four model files. The build verifies their SHA-256 digests before packaging. The lab can be opened from Vani's calculator screen. It selects the phone microphone, runs a single English calculation in the foreground, and uses Android's installed offline voice to read the result. No model or SDK archive is committed. The lab is for evaluation while model licensing and distribution are reviewed.

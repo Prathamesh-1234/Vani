@@ -1,6 +1,7 @@
 package com.vani.assistant
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.SpeechRecognizer
@@ -60,6 +61,9 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CalculatorScreen(
                         calculate = router::answer,
+                        openStreamingLab = if (BuildConfig.SHERPA_LAB) {
+                            { startActivity(Intent().setClassName(this, "$packageName.SherpaLabActivity")) }
+                        } else null,
                         listening = listening,
                         voiceMessage = voiceMessage,
                         spokenInput = spokenInput,
@@ -123,6 +127,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun CalculatorScreen(
     calculate: (String) -> ToolResult,
+    openStreamingLab: (() -> Unit)?,
     listening: Boolean,
     voiceMessage: String?,
     spokenInput: String?,
@@ -182,6 +187,11 @@ private fun CalculatorScreen(
             }
             Button(onClick = onMicrophoneClick) {
                 Text(stringResource(if (listening) R.string.stop_listening else R.string.speak_calculation))
+            }
+            if (openStreamingLab != null) {
+                Button(onClick = openStreamingLab) {
+                    Text("Streaming calculator")
+                }
             }
             if (voiceMessage != null) Text(voiceMessage)
             if (message.isNotEmpty()) {

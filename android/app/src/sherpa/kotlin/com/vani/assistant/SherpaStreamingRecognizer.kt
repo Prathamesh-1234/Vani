@@ -5,14 +5,15 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
-import java.io.File
+import android.content.res.AssetManager
 
 /** Use the recognizer and its streams on one worker. Close the session before the recognizer. */
 class SherpaStreamingRecognizer(
-    encoder: File,
-    decoder: File,
-    joiner: File,
-    tokens: File,
+    assets: AssetManager,
+    encoder: String,
+    decoder: String,
+    joiner: String,
+    tokens: String,
     private val languageTag: String,
 ) : StreamingRecognizer, AutoCloseable {
     private val recognizer: OnlineRecognizer
@@ -20,18 +21,15 @@ class SherpaStreamingRecognizer(
     private var active: Utterance? = null
 
     init {
-        require(listOf(encoder, decoder, joiner, tokens).all { it.isFile && it.canRead() }) {
-            "The configured sherpa-onnx model files are missing or unreadable."
-        }
-        recognizer = OnlineRecognizer(
+        recognizer = OnlineRecognizer(assetManager = assets,
             config = OnlineRecognizerConfig(
                 modelConfig = OnlineModelConfig(
                     transducer = OnlineTransducerModelConfig(
-                        encoder.absolutePath,
-                        decoder.absolutePath,
-                        joiner.absolutePath,
+                        encoder,
+                        decoder,
+                        joiner,
                     ),
-                    tokens = tokens.absolutePath,
+                    tokens = tokens,
                     numThreads = 2,
                     modelType = "zipformer2",
                 ),

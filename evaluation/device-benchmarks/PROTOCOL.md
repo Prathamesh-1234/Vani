@@ -42,3 +42,7 @@ The streaming input adapter requests 16 kHz mono signed 16-bit samples. When int
 ## PCM output verification
 
 Use a known PCM reply on the selected communication route. Record the audible reply and compare the moment the software reports that queued samples have drained with the physical last sound. Interrupt during a long reply and verify that queued audio is discarded and a late synthesis frame from that utterance cannot play. Repeat across disconnect and route recovery. The JVM fake sink tests only sample accounting, cancellation, and release. Earbud buffering and audible timing need the hardware pass.
+
+## Android sherpa lab smoke check
+
+Use the opt-in APK built with the sherpa runtime and model flags. From the calculator screen choose Streaming calculator. Grant microphone access, speak the calculator fixture after the listening indicator, and verify the transcript, result 133.2, and the offline spoken answer when an English voice is installed. Test denied microphone access, silence, cancellation, and backgrounding. Check that repeated requests reuse the initialized recognizer and that canceling suppresses the displayed and spoken result. Record cold and warm timings separately. The lab uses the phone mic and single-command capture, so headset duplex and wake behavior retain their own gates.
