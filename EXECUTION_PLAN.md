@@ -25,7 +25,7 @@ Use [PRD.md](PRD.md) for requirements and release thresholds. Tick a step and st
 
 ## Phase 3 · Prove the voice and model path on hardware
 
-Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. The phone is currently disconnected.
+Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. ADB listed no devices during this pass. The installed calculator test, actual Android provider tests, and 6 GB device benchmarks remain pending.
 
 - [ ] **12** **Prove Bluetooth audio routing.** Install the debug app, verify the actual capture and playback endpoints, and test route changes, incoming calls, disconnects, and phone-mic fallback. The communication-device adapter and tested route state machine are available for integration with live audio capture.
 - [ ] **13** **Prove the spoken calculator flow and barge-in.** Run earbud mic → streaming recognition → calculator → synthesis → earbud playback. Interrupt a reply and record the audible stop and next-turn behavior.
@@ -34,11 +34,11 @@ Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. 
 
 ## Phase 4 · Implement production workflows
 
-- [ ] **16** **Ship local Android tools in the pilot build.** Add notes, calendar read and confirmed write, scoped contacts, dialer handoff, and navigation handoff. Verify success, denial, ambiguity, retries, and confirmation through the app.
-- [ ] **17** **Build the online gateway and integrations.** Approve providers and data handling, then implement authenticated web search with sources, Places and Routes where in scope, quotas, and timeouts. Verify local functionality when the gateway fails. Enable online inference or speech only after approval and user opt-in.
+- [ ] **16** **Ship local Android tools in the pilot build.** Add notes, calendar read and confirmed write, scoped contacts, dialer handoff, and navigation handoff. The Android tools screen implements encrypted notes, calendar read and explicit editor handoff, scoped contact selection, dialer, and Maps handoff. JVM policy tests cover invalid input and ambiguous times. Installed provider workflows remain pending.
+- [ ] **17** **Build the online gateway and integrations.** Approve providers and data handling, then implement authenticated web search with sources, Places and Routes where in scope, quotas, and timeouts. The local gateway implements scoped JWT validation, consent, request limits, and search/Places/Routes clients. Loopback tests use fake providers. Android authentication, live provider approval and verification, offline failure UX, and deployment remain pending.
 - [ ] **18** **Implement language coverage and fallback.** Add detection, language override, offline voices or downloadable packs, and permitted online or text fallback. Certify end-to-end recognition, tool accuracy, and replies per advertised language.
-- [ ] **19** **Implement editable long-term memory.** Store notes and preferences in Room with provenance, retention, correction, and deletion. Verify stale data handling and isolation between profiles.
-- [ ] **20** **Implement consent-based speaker profiles.** Add enrollment, Unknown handling, attribution correction, and deletion. Measure false and missed matches through real earbuds. Verify that voice matches cannot grant access to private data.
+- [ ] **19** **Implement editable long-term memory.** Store notes and preferences in Room with provenance, retention, correction, and deletion. Room-backed notes now support edit, deletion, owner isolation, and 90-day expiry. JVM tests cover scope, expiry, and authenticated encryption. Android database and Keystore checks, preference learning, and memory retrieval into dialogue remain pending.
+- [ ] **20** **Implement consent-based speaker profiles.** Add enrollment, Unknown handling, attribution correction, and deletion. Measure false and missed matches through real earbuds. The optional sherpa embedding adapter and fake-vector matcher support Unknown and ambiguous-match rejection. Enrollment, consented storage and deletion, calibrated thresholds, and earbud measurements remain pending. Attribution is separate from permissions.
 - [ ] **21** **Complete production UX and accessibility.** Test onboarding, session indicators, text input, readable results, confirmation, and denied-permission recovery. Verify keyboard, screen reader, and microphone-off controls.
 - [ ] **22** **Harden privacy, security, and operations.** Verify encryption, sensitive log redaction, replay and prompt-injection handling, secrets management, and model download integrity and rollback where applicable. Record evidence for the PRD blocking cases.
 

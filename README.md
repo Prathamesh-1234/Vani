@@ -43,3 +43,11 @@ Run the Windows smoke script to provision the verified English model locally, th
     .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest -PwithSherpa=true -PwithSherpaModel=true
 
 Only the opt-in debug APK includes the four model files. The build verifies their SHA-256 digests before packaging. The lab can be opened from Vani's calculator screen. It can use the phone mic or request a supported headset communication route. It runs a single English calculation in the foreground and uses Android's installed offline voice to read the result. No model or SDK archive is committed. The lab is for evaluation while model licensing and distribution are reviewed.
+
+## Android tools and gateway checks
+
+The **Android tools** screen offers encrypted local notes with a 90-day retention window, a permission-gated calendar view, event drafts reviewed and saved in Android Calendar, a scoped contact number picker, dialer handoff, and Maps handoff. The screen requires an unlocked device for private actions. Notes can be edited and deleted in the app.
+
+The [gateway](backend/README.md) can be tested locally with npm ci and npm test from backend. Its tests use fixture credentials and provider responses. Android account sign-in and live provider validation are pending.
+
+Build the Android instrumentation APK with the :app:assembleDebugAndroidTest task. Run :app:connectedDebugAndroidTest on an authorized phone or emulator. The instrumentation suite covers the calculator screen and actual Room database behavior.

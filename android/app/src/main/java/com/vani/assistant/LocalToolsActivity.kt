@@ -1,0 +1,296 @@
+package com.vani.assistant
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.CalendarContract
+import android.provider.ContactsContract
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+class LocalToolsActivity : ComponentActivity() {
+    private enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
+
+    private var page by mutableStateOf(Page.Notes)
+    private var message by mutableStateOf("")
+    private var busy by mutableStateOf(false)
+    private var notes by mutableStateOf<List<SavedMemory>>(emptyList())
+    private var note by mutableStateOf("")
+    private var editing by mutableStateOf<String?>(null)
+    private var pendingDelete by mutableStateOf<SavedMemory?>(null)
+    private var title by mutableStateOf("")
+    private var date by mutableStateOf("")
+    private var time by mutableStateOf("")
+    private var number by mutableStateOf("")
+    private var destination by mutableStateOf("")
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+
+    private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it && page == Page.Calendar) readToday()
+        else if (!it) message = "Calendar access was denied."
+    }
+
+    private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val picked = it.data?.data
+        if (it.resultCode == RESULT_OK && picked?.scheme == "content" &&
+            picked.authority == ContactsContract.AUTHORITY && isUnlocked()) {
+            runIo(
+                work = {
+                    contentResolver.query(picked, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)
+                        ?.use { row -> if (row.moveToFirst()) row.getString(0) else null }
+                },
+                success = { value ->
+                    number = value.orEmpty()
+                    message = if (value == null) "No phone number was returned." else "Review the number before opening the dialer."
+                },
+            )
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme {
+                Surface {
+                    Column(
+                        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Android tools", style = MaterialTheme.typography.headlineMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Page.entries.forEach { item ->
+                                TextButton(onClick = {
+                                    page = item
+                                    message = ""
+                                    if (page == Page.Notes) refreshNotes()
+                                }, enabled = !busy && page != item) { Text(item.label) }
+                            }
+                        }
+                        when (page) {
+                            Page.Notes -> {
+                                OutlinedTextField(note, { note = it.take(2_000) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
+                                    Text(if (editing == null) "Save note" else "Save edit")
+                                }
+                                if (editing != null) TextButton(onClick = ::clearNoteEditor) { Text("Cancel edit") }
+                                notes.forEach { item ->
+                                    Text(item.text)
+                                    Row {
+                                        TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { Text("Edit") }
+                                        TextButton(onClick = { pendingDelete = item }, enabled = !busy) { Text("Delete") }
+                                    }
+                                }
+                            }
+                            Page.Calendar -> {
+                                Button(onClick = ::fetchCalendar, enabled = !busy) { Text("Today's events") }
+                                OutlinedTextField(title, { title = it.take(200) }, label = { Text("Event title") })
+                                OutlinedTextField(date, { date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
+                                OutlinedTextField(time, { time = it.take(5) }, label = { Text("Time (24-hour HH:MM)") }, singleLine = true)
+                                Button(onClick = ::openCalendarDraft) { Text("Review in Calendar") }
+                            }
+                            Page.Phone -> {
+                                Button(onClick = ::pickContact, enabled = !busy) { Text("Choose contact number") }
+                                OutlinedTextField(number, { number = it.take(40) }, label = { Text("Phone number") }, singleLine = true)
+                                Button(onClick = ::openDialer, enabled = !busy) { Text("Open dialer") }
+                            }
+                            Page.Maps -> {
+                                OutlinedTextField(destination, { destination = it.take(240) }, label = { Text("Destination") }, singleLine = true)
+                                Button(onClick = ::openDirections) { Text("Open directions") }
+                            }
+                        }
+                        if (busy) Text("Working…")
+                        if (message.isNotEmpty()) Text(message)
+                    }
+                    pendingDelete?.let { item ->
+                        AlertDialog(
+                            onDismissRequest = { pendingDelete = null },
+                            title = { Text("Delete this note?") },
+                            confirmButton = { TextButton(onClick = { deleteNote(item.id) }) { Text("Delete") } },
+                            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (page == Page.Notes) refreshNotes()
+    }
+
+    override fun onStop() {
+        notes = emptyList()
+        clearNoteEditor()
+        pendingDelete = null
+        message = ""
+        super.onStop()
+    }
+
+    private fun clearNoteEditor() {
+        note = ""
+        editing = null
+    }
+
+    private fun refreshNotes() = runIo({ MemoryRepository.create(this).recent() }) { notes = it }
+
+    private fun saveNote() {
+        val content = note
+        val id = editing
+        runIo({
+            val memory = MemoryRepository.create(this)
+            val saved = if (id == null) memory.save(content).isNotEmpty() else memory.edit(id, content)
+            saved to memory.recent()
+        }) { (saved, updated) ->
+            if (saved) clearNoteEditor()
+            notes = updated
+            message = if (saved) "Note saved on this phone." else "This note is no longer available."
+        }
+    }
+
+    private fun deleteNote(id: String) {
+        pendingDelete = null
+        runIo({
+            val memory = MemoryRepository.create(this)
+            memory.delete(id)
+            memory.recent()
+        }) {
+            if (editing == id) clearNoteEditor()
+            notes = it
+        }
+    }
+
+    private fun fetchCalendar() {
+        if (!isUnlocked()) return
+        if (checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) readToday()
+        else calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+    }
+
+    private fun readToday() = runIo<List<String>>({
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val from = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val until = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val columns = arrayOf(
+            CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY,
+        )
+        val formatter = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+        CalendarContract.Instances.query(contentResolver, columns, from, until)?.use { rows ->
+            buildList<String> {
+                while (size < 20 && rows.moveToNext()) {
+                    val event = rows.getString(0).orEmpty().ifBlank { "Untitled event" }
+                    val start = if (rows.getInt(2) != 0) "All day" else formatter.format(Instant.ofEpochMilli(rows.getLong(1)))
+                    add("$start  $event")
+                }
+            }
+        } ?: error("Calendar returned no data.")
+    }) { items -> message = items.joinToString("\n").ifEmpty { "No events today." } }
+
+    private fun openCalendarDraft() {
+        val draft = LocalToolsPolicy.calendarDraft(title, date, time, ZoneId.systemDefault())
+        if (draft == null) {
+            message = "Enter a title, valid date, and unambiguous local time."
+            return
+        }
+        launchIntent(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+            putExtra(CalendarContract.Events.TITLE, draft.title)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, draft.startMillis)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, draft.endMillis)
+        })
+    }
+
+    private fun pickContact() {
+        if (!isUnlocked()) return
+        try {
+            contactPicker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
+        } catch (_: ActivityNotFoundException) {
+            message = "No contacts picker is available."
+        }
+    }
+
+    private fun openDialer() {
+        val phone = LocalToolsPolicy.dialNumber(number)
+        if (phone == null) message = "Enter a valid phone number."
+        else launchIntent(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+    }
+
+    private fun openDirections() {
+        val place = LocalToolsPolicy.destination(destination)
+        if (place == null) message = "Enter a destination."
+        else launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/").buildUpon()
+            .appendQueryParameter("api", "1").appendQueryParameter("destination", place).build()))
+    }
+
+    private fun isUnlocked(): Boolean {
+        if (!keyguard.isDeviceLocked) return true
+        message = "Unlock the phone to continue."
+        return false
+    }
+
+    private fun launchIntent(intent: Intent) {
+        if (!isUnlocked()) return
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            message = "No app is available for this action."
+        } catch (_: SecurityException) {
+            message = "Android blocked this action."
+        }
+    }
+
+    private fun <T> runIo(work: suspend () -> T, success: (T) -> Unit) {
+        if (busy || !isUnlocked()) return
+        busy = true
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { work() }
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && isUnlocked()) success(result)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) message = "This data is unavailable."
+            } finally {
+                busy = false
+            }
+        }
+    }
+}

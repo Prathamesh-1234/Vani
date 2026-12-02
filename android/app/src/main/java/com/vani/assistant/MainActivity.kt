@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CalculatorScreen(
                         calculate = router::answer,
+                        openLocalTools = { startActivity(Intent(this, LocalToolsActivity::class.java)) },
                         openStreamingLab = if (BuildConfig.SHERPA_LAB) {
                             { startActivity(Intent().setClassName(this, "$packageName.SherpaLabActivity")) }
                         } else null,
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun CalculatorScreen(
     calculate: (String) -> ToolResult,
+    openLocalTools: () -> Unit,
     openStreamingLab: (() -> Unit)?,
     listening: Boolean,
     voiceMessage: String?,
@@ -187,6 +189,9 @@ private fun CalculatorScreen(
             }
             Button(onClick = onMicrophoneClick) {
                 Text(stringResource(if (listening) R.string.stop_listening else R.string.speak_calculation))
+            }
+            Button(onClick = openLocalTools) {
+                Text("Android tools")
             }
             if (openStreamingLab != null) {
                 Button(onClick = openStreamingLab) {
