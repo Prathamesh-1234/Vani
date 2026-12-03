@@ -43,7 +43,7 @@ class InformationRouter(
             val query = question.replace(Regex("^(?:search(?: the web)? for|look up|find online)\\s+", RegexOption.IGNORE_CASE), "")
             return InformationRequest.Live(query)
         }
-        return InformationRequest.Explain(question)
+        return OfflineIntentRouter.route(question) ?: InformationRequest.Explain(question)
     }
 }
 

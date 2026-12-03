@@ -52,6 +52,45 @@ class OfflineQuestionDeviceTest {
     }
 
     @Test
+    fun offlineDecisionPresentsTimerForConfirmationWithoutAnAnswerFromGemma() {
+        app.onNode(hasSetTextAction()).performTextReplacement("Could you give me ten minutes?")
+        app.onNode(hasText("Ask") and hasClickAction()).performClick()
+        app.onNodeWithText("Open Clock for a 600-second timer.").assertExists()
+        app.onNodeWithText("Continue").assertExists()
+        app.onNode(hasTestTag("local-answer")).assertDoesNotExist()
+        app.onNodeWithText("Cancel").performClick()
+        app.onNodeWithText("Review Android action").assertDoesNotExist()
+    }
+
+    @Test
+    fun reportOfflineIntentTiming() {
+        val router = InformationRouter()
+        val requests = listOf(
+            "Give me ten minutes", "Put on a timer for forty seconds", "Could you take me to Pune Junction?",
+            "How do I get to the Science Museum?", "Check my schedule for today", "Bring up the contacts",
+            "Give me time to think", "How do I add a contact?", "Tell me a story", "How do solar panels work?",
+            "Don't give me ten minutes", "Take me to Pune and then call Priya",
+        )
+        val supported = requests.take(6)
+        assertTrue("Expected each supported phrase to propose a tool", supported.all {
+            router.route(it) is InformationRequest.UseAndroid && explicitAndroidCall(it) == null
+        })
+        assertTrue("Expected all six out-of-scope phrases to stay with Gemma", requests.drop(6).all {
+            router.route(it) is InformationRequest.Explain
+        })
+        repeat(10) { requests.forEach(router::route) }
+        val timings = LongArray(1_200) { index ->
+            val start = System.nanoTime()
+            router.route(requests[index % requests.size])
+            System.nanoTime() - start
+        }.sorted()
+        android.util.Log.i(
+            "VaniIntentBenchmark",
+            "samples=${timings.size} extra_gemma_bypasses=${supported.size} p50_us=${timings[599] / 1_000} p95_us=${timings[1139] / 1_000}",
+        )
+    }
+
+    @Test
     fun currentInformationOffersBrowserWithoutLeavingApp() {
         app.onNode(hasSetTextAction()).performTextReplacement("weather forecast for Pune")
         app.onNode(hasText("Ask") and hasClickAction()).performClick()
