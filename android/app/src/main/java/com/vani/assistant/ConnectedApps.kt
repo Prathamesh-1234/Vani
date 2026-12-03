@@ -23,7 +23,16 @@ internal class ConnectedApps(context: Context) {
     }
 }
 
-internal fun ComponentActivity.openApprovedApp(app: ConnectedApp, url: String): String? {
+internal fun ComponentActivity.openApprovedSearch(action: AppHandoff): String? =
+    openApprovedApp(action.app, handoffUrl(action), nativeSearchUrl(action))
+
+internal fun ComponentActivity.openApprovedApp(app: ConnectedApp, url: String): String? =
+    openApprovedApp(app, url, url)
+
+internal fun ComponentActivity.openApprovedBrowserSearch(action: AppHandoff): String? =
+    openApprovedApp(action.app, handoffUrl(action), nativeUrl = null)
+
+private fun ComponentActivity.openApprovedApp(app: ConnectedApp, url: String, nativeUrl: String?): String? {
     val vani = application as VaniApplication
     if (!vani.power.enabled || getSystemService(KeyguardManager::class.java).isDeviceLocked) {
         return "Turn Vani on and unlock the phone to continue."
@@ -49,7 +58,10 @@ internal fun ComponentActivity.openApprovedApp(app: ConnectedApp, url: String): 
     } catch (_: SecurityException) {
         false
     }
-    if (app.packageName != null && launch(Intent(intent).setPackage(app.packageName))) return null
+    if (nativeUrl != null && app.packageName != null) {
+        val native = Intent(Intent.ACTION_VIEW, Uri.parse(nativeUrl)).setPackage(app.packageName)
+        if (launch(native)) return null
+    }
     if (vani.connectedApps.isAllowed(ConnectedApp.Browser)) {
         val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
         val browser = packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)

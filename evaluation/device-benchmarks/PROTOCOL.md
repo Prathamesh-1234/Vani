@@ -76,3 +76,18 @@ For notes, create, correct, and delete a test fixture on the device. Restart the
 ## Android agent acceptance checks
 
 Exercise a deterministic timer and note, then ask Qwen to propose directions from a natural-language request. For each, dismiss the first offer and verify that nothing happens. Repeat, review the exact values, and confirm once. Cancel a calendar or SMS draft in the destination app and verify that it was not saved or sent. Test a missing Clock or Maps handler, locked device, revoked calendar permission, and a contact picker that returns no number. Test an old confirmation after changing the request. Consult the local tests for malformed and multiple proposals.
+
+## Verify external search results
+
+Keep the phone unlocked and online. Use synthetic public queries. Record the visible query and representative results in the receiving app. A foreground package, a successful intent, or a matching query on the Vani review card alone is insufficient evidence.
+
+| Workflow | Test | Pass evidence |
+| --- | --- | --- |
+| Maps category and location | Ask “Find pharmacies near Kothrud”, then tap “Show Maps results”. | Maps displays the exact search and at least one named pharmacy result associated with Kothrud, Pune. A blank map, category shortcut, loading state, or wrong area fails. |
+| Maps browser retry | Return to Vani after Maps opens and choose “Search in browser”. | The same reviewed query is still present. The allowed browser opens the Maps results page with the same category and location. |
+| Maps directions | Review directions to a known public destination such as Pune Junction. | The Maps directions view shows the intended destination. A landing screen or a different destination fails. |
+| YouTube search | Enable YouTube and review “Search YouTube for keyboard shortcuts”. | The YouTube results screen retains the query and shows relevant videos. Leave videos unopened. |
+| Play Store search | Enable Play Store and review “Search Play Store for offline maps”. | The Store search displays the intended query and matching apps. Leave all install controls untouched. |
+| Browser and permission handling | Exercise a browser search, a disabled app, and a missing app handler. | The exact browser query appears. A blocked app opens nothing. A fallback requires Browser permission and preserves the original search. |
+
+If the external service returns zero results, an error, or results unrelated to the request, record that outcome instead of marking the search complete. The connected app remains responsible for what it displays. Vani can preserve the reviewed request for an explicit alternate search.

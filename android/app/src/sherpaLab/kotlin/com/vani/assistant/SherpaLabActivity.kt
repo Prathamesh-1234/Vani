@@ -430,8 +430,8 @@ class SherpaLabActivity : ComponentActivity() {
         }
     }
 
-    private fun cancel(keepDraft: Boolean = false, timedOut: Boolean = false) {
-        connected.clear()
+    private fun cancel(keepDraft: Boolean = false, timedOut: Boolean = false, background: Boolean = false) {
+        if (background) connected.stopForBackground() else connected.clear()
         clearProposal()
         operation?.set(false)
         if (responseJob?.isActive == true) {
@@ -456,7 +456,7 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        cancel()
+        cancel(background = true)
         routeController.stop()
         super.onStop()
     }

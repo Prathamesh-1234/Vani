@@ -49,6 +49,31 @@ class ConnectedAssistantDeviceTest {
     }
 
     @Test
+    fun mapsReviewKeepsBrowserResultsAvailableWhenReturningFromAnotherApp() {
+        val access = (app.activity.application as VaniApplication).connectedApps
+        val previous = app.runOnIdle {
+            val flags = access.isAllowed(ConnectedApp.Maps) to access.isAllowed(ConnectedApp.Browser)
+            access.setAllowed(ConnectedApp.Maps, true)
+            access.setAllowed(ConnectedApp.Browser, true)
+            flags
+        }
+        try {
+            ask("Find pharmacies near Kothrud")
+            app.onNodeWithText("pharmacies near Kothrud").assertExists()
+            app.onNodeWithText("Show Maps results").assertExists()
+            app.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            app.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            app.onNodeWithText("pharmacies near Kothrud").assertExists()
+            app.onNodeWithText("Search in browser").assertExists()
+        } finally {
+            app.runOnIdle {
+                access.setAllowed(ConnectedApp.Maps, previous.first)
+                access.setAllowed(ConnectedApp.Browser, previous.second)
+            }
+        }
+    }
+
+    @Test
     fun weatherReadsBoundedSchemaAndKeepsAmbiguousCities() = runBlocking {
         val received = mutableListOf<String>()
         val client = WeatherClient { url ->

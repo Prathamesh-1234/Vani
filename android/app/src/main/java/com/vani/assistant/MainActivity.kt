@@ -585,8 +585,8 @@ class MainActivity : ComponentActivity() {
         openApprovedApp(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, query)))?.let { status = it }
     }
 
-    private fun stopActiveWork() {
-        connected.clear()
+    private fun stopActiveWork(background: Boolean = false) {
+        if (background) connected.stopForBackground() else connected.clear()
         clearProposal()
         recognizer.stop()
         speech.stop()
@@ -595,7 +595,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        stopActiveWork()
+        stopActiveWork(background = true)
         super.onStop()
     }
 

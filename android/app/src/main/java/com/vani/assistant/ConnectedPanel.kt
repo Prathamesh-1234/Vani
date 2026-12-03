@@ -58,6 +58,18 @@ internal class ConnectedSession(
         loading = false
     }
 
+    fun stopForBackground() {
+        if (request !is InformationRequest.OpenApp) clear()
+    }
+
+    fun openSearch(action: AppHandoff) {
+        error = activity.openApprovedSearch(action)
+    }
+
+    fun openBrowserResults(action: AppHandoff) {
+        error = activity.openApprovedBrowserSearch(action)
+    }
+
     fun search(city: String) = load {
         val found = client.places(city)
         val exact = found.singleOrNull()?.takeIf {
@@ -143,11 +155,11 @@ internal fun ConnectedPanel(session: ConnectedSession, apps: ConnectedApps, spea
                     Text("Search ${action.app.title}", style = MaterialTheme.typography.titleLarge)
                     Text(action.query)
                     if (apps.isAllowed(action.app)) {
-                        Button(onClick = { session.open(action.app, handoffUrl(action)) }) {
-                            Text("Open ${action.app.title}")
+                        Button(onClick = { session.openSearch(action) }) {
+                            Text(if (action.app == ConnectedApp.Maps) "Show Maps results" else "Open ${action.app.title}")
                         }
                         if (apps.isAllowed(ConnectedApp.Browser)) {
-                            Text("Vani uses the browser if the app cannot open this request.", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { session.openBrowserResults(action) }) { Text("Search in browser") }
                         }
                     } else {
                         Text("Allow ${action.app.title} in Setup & tools to open this search.")

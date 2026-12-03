@@ -54,5 +54,12 @@ internal fun handoffUrl(action: AppHandoff): String {
     }
 }
 
+internal fun nativeSearchUrl(action: AppHandoff): String =
+    if (action.app == ConnectedApp.Maps) {
+        "geo:0,0?q=${webParameter(action.query).replace("+", "%20")}"
+    } else {
+        handoffUrl(action)
+    }
+
 internal fun mapsDirectionsUrl(destination: String): String =
     "https://www.google.com/maps/dir/?api=1&destination=${webParameter(destination)}"
