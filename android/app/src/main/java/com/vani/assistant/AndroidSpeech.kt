@@ -68,6 +68,7 @@ class OfflineSpeechOutput(
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var ready = false
+    private var utteranceSequence = 0L
 
     init {
         engine = TextToSpeech(context.applicationContext) { status ->
@@ -89,7 +90,12 @@ class OfflineSpeechOutput(
     }
 
     fun speak(text: String): Boolean =
-        ready && engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "calculation") == TextToSpeech.SUCCESS
+        queue(text, TextToSpeech.QUEUE_FLUSH)
+
+    fun enqueue(text: String): Boolean = queue(text, TextToSpeech.QUEUE_ADD)
+
+    private fun queue(text: String, mode: Int): Boolean =
+        ready && engine?.speak(text, mode, null, "vani-${++utteranceSequence}") == TextToSpeech.SUCCESS
 
     fun stop() {
         engine?.stop()

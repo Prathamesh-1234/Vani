@@ -263,6 +263,11 @@ class SherpaLabActivity : ComponentActivity() {
         }
         val route = routeState
         val version = ++responseVersion
+        val spokenReply = if (androidToolsFor(question).isEmpty()) EarlySpokenReply { text ->
+            version == responseVersion && route == routeState && !routes.isInCall &&
+                (route !is RouteState.Active || routes.currentRouteId == route.route.id) &&
+                speech.enqueue(text)
+        } else null
         busy = true
         status = LocalAnswerStage.Waiting.label
         responseJob = lifecycleScope.launch {
@@ -276,25 +281,42 @@ class SherpaLabActivity : ComponentActivity() {
                         if (version == responseVersion) {
                             status = ""
                             answer = chunk
+                            spokenReply?.update(chunk)
                         }
                     }
                 }
                 if (version == responseVersion && route == routeState && !routes.isInCall) {
                     if (result.calls.isNotEmpty()) {
+                        speech.stop()
                         showProposal(result.calls)
                     } else if (result.text.isBlank()) {
                         status = "The local model returned no answer."
                     } else {
                         history = recentAnswerContext(history + AnswerTurn(question, result.text))
-                        present(result.text)
+                        if (spokenReply == null) {
+                            present(result.text)
+                        } else {
+                            answer = result.text
+                            if (route is RouteState.Active && routes.currentRouteId != route.route.id) {
+                                routeController.routeLost()
+                            } else {
+                                status = if (spokenReply.finish(result.text)) "Answer" else "Answer. Offline voice unavailable."
+                            }
+                        }
                     }
                 }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                if (version == responseVersion) status = "The offline model could not answer."
+                if (version == responseVersion) {
+                    speech.stop()
+                    status = "The offline model could not answer."
+                }
             } catch (_: LinkageError) {
-                if (version == responseVersion) status = "The offline model runtime is unavailable on this phone."
+                if (version == responseVersion) {
+                    speech.stop()
+                    status = "The offline model runtime is unavailable on this phone."
+                }
             } finally {
                 if (version == responseVersion) {
                     answerWatchdog?.cancel()
