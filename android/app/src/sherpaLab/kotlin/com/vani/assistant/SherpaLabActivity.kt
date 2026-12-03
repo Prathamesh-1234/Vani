@@ -1,6 +1,7 @@
 package com.vani.assistant
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,12 +29,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Opt-in foreground lab with explicit phone or headset routing and Android's installed offline TTS. */
 class SherpaLabActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val calculator = CalculatorRouter()
+    private val router = InformationRouter()
+    private var responseJob: Job? = null
+    private var responseVersion = 0L
+    private var history = emptyList<AnswerTurn>()
+    private var searchQuery by mutableStateOf<String?>(null)
     private lateinit var speech: OfflineSpeechOutput
     private lateinit var routes: AndroidCommunicationRoutes
     private lateinit var routeController: RouteController
@@ -43,7 +54,7 @@ class SherpaLabActivity : ComponentActivity() {
     private var recognizer: SherpaStreamingRecognizer? = null
     private var operation: AtomicBoolean? = null
     private var busy by mutableStateOf(false)
-    private var status by mutableStateOf("Tap to speak an English calculation.")
+    private var status by mutableStateOf("Tap to ask a question through the selected microphone.")
     private var transcript by mutableStateOf("")
     private var answer by mutableStateOf("")
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -74,7 +85,7 @@ class SherpaLabActivity : ComponentActivity() {
                         modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text("Streaming calculator", style = MaterialTheme.typography.headlineLarge)
+                        Text("Headset assistant", style = MaterialTheme.typography.headlineLarge)
                         Text(status)
                         Text(
                             when (val route = routeState) {
@@ -99,7 +110,16 @@ class SherpaLabActivity : ComponentActivity() {
                             enabled = busy || (routeState !is RouteState.Selecting &&
                                 routeState != RouteState.PhoneFallbackRequired),
                         ) {
-                            Text(if (busy) "Cancel" else "Speak a calculation")
+                            Text(if (busy) "Cancel" else "Ask by voice")
+                        }
+                        searchQuery?.let { query ->
+                            Button(onClick = {
+                                try {
+                                    startActivity(webSearchIntent(query))
+                                } catch (_: ActivityNotFoundException) {
+                                    status = "No browser available."
+                                }
+                            }) { Text("Search in browser") }
                         }
                         if (transcript.isNotBlank()) Text(transcript)
                         if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.headlineMedium)
@@ -122,7 +142,7 @@ class SherpaLabActivity : ComponentActivity() {
     private fun usePhone() {
         cancel()
         routeController.stop()
-        status = "Tap to speak an English calculation."
+        status = "Tap to ask a question through the selected microphone."
     }
 
     private fun onRouteStateChanged(state: RouteState) {
@@ -163,6 +183,7 @@ class SherpaLabActivity : ComponentActivity() {
         }
         speech.stop()
         transcript = ""
+        searchQuery = null
         answer = ""
         status = "Preparing offline recognition."
         busy = true
@@ -212,22 +233,80 @@ class SherpaLabActivity : ComponentActivity() {
 
     private fun showResult(result: Transcript?) {
         if (result == null || result.text.isBlank()) {
-            status = "No complete calculation heard. Try again."
+            status = "No complete question heard. Try again."
             return
         }
         transcript = result.text
-        when (val calculated = calculator.answer(result.text)) {
-            is ToolResult.Answer -> {
-                answer = calculated.display
-                status = if (speech.speak(calculated.spoken)) "Result" else "Result. Offline voice unavailable."
+        when (val request = router.route(result.text)) {
+            is InformationRequest.Direct -> present(request.text)
+            is InformationRequest.Live -> {
+                status = "This question needs current sources."
+                searchQuery = request.query
             }
-            is ToolResult.Rejected -> status = calculated.reason
-            ToolResult.ConfirmationRequired -> error("Calculator does not require confirmation.")
+            is InformationRequest.Explain -> answerOnDevice(request.question)
         }
+    }
+
+    private fun answerOnDevice(question: String) {
+        val app = application as VaniApplication
+        val model = app.modelFiles.installed()
+        if (model == null) {
+            status = "Set up an offline model on Vani’s main screen to ask general questions."
+            return
+        }
+        val route = routeState
+        val version = ++responseVersion
+        busy = true
+        status = "Preparing local answer."
+        responseJob = lifecycleScope.launch {
+            try {
+                val result = app.questions.answer(model, question, history) { chunk ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if (version == responseVersion) answer = chunk
+                    }
+                }
+                if (version == responseVersion && route == routeState && !routes.isInCall) {
+                    if (result.isBlank()) {
+                        status = "The local model returned no answer."
+                    } else {
+                        history = recentAnswerContext(history + AnswerTurn(question, result))
+                        present(result)
+                    }
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (version == responseVersion) status = "The offline model could not answer."
+            } catch (_: LinkageError) {
+                if (version == responseVersion) status = "The offline model runtime is unavailable on this phone."
+            } finally {
+                if (version == responseVersion) {
+                    responseJob = null
+                    busy = false
+                }
+            }
+        }
+    }
+
+    private fun present(result: String) {
+        answer = result
+        if (routeState is RouteState.Active && routes.currentRouteId != (routeState as RouteState.Active).route.id) {
+            routeController.routeLost()
+            return
+        }
+        status = if (speech.speak(result)) "Answer" else "Answer. Offline voice unavailable."
     }
 
     private fun cancel() {
         operation?.set(false)
+        if (responseJob?.isActive == true) {
+            responseVersion++
+            responseJob?.cancel()
+            responseJob = null
+            busy = false
+            answer = ""
+            status = "Canceled."
+        }
         speech.stop()
     }
 

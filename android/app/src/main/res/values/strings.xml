@@ -1,12 +1,7 @@
 <resources>
     <string name="app_name">Vani</string>
-    <string name="calculation">Calculation</string>
-    <string name="calculation_example">18% of 740</string>
-    <string name="calculate">Calculate</string>
-    <string name="speak_calculation">Speak a calculation</string>
-    <string name="stop_listening">Stop listening</string>
-    <string name="microphone_denied">Microphone permission is needed for voice input. You can still type a calculation.</string>
-    <string name="offline_recognition_unavailable">English offline speech recognition is unavailable. Type a calculation instead.</string>
-    <string name="recognition_failed">Could not recognize the calculation. Try again or type it.</string>
-    <string name="offline_voice_unavailable">An offline English voice is unavailable. The result is shown below.</string>
+    <string name="microphone_denied">Microphone permission is needed for voice input. You can still type your question.</string>
+    <string name="offline_recognition_unavailable">Offline speech recognition is unavailable. Type your question instead.</string>
+    <string name="recognition_failed">Could not recognize your question. Try again or type it.</string>
+    <string name="offline_voice_unavailable">An offline voice is unavailable. The answer is shown on screen.</string>
 </resources>

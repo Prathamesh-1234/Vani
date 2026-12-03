@@ -15,3 +15,12 @@ The first English streaming candidate is [Zipformer en 2023-06-26](https://k2-fs
 Run the [Windows smoke script](device-benchmarks/zipformer-smoke.ps1) with PowerShell and the Python launcher. It checks the published runtime digest and pins the model archive to the digest observed during evaluation. By default it decodes the included example WAV. Use the WavePath parameter to supply a different prerecorded WAV, or CalculatorPrompt to generate and decode the calculator fixture with Windows speech synthesis.
 
 On 3 December 2026, sherpa-onnx 2.0.3 and the English Zipformer candidate decoded two included WAVs and a synthesized calculator prompt on the laptop. In two calculator runs with two CPU threads, model creation took 4.1 and 10.0 seconds, and decoding the 3.6-second WAV took 1.0 and 2.6 seconds. The actual transcript used “per cent” and spelled-out numbers. The JVM regression test feeds that transcript into the calculator and expects 133.2. These are laptop smoke results. Android performance, audible latency, and model fit remain unmeasured.
+## Local language model smoke check
+
+Vani uses LiteRT-LM 0.18.1. The pinned Qwen 2.5 1.5B model was downloaded and matched the SHA-256 on its [artifact record](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/blob/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm). The Windows LiteRT-LM CLI running on CPU correctly explained how photovoltaic cells generate electricity. Running the same prompt with 0.16.1 produced a generic greeting. The model card specifies 0.18.0 or later.
+
+To reproduce with a verified local copy of the model and the 0.18.1 CLI:
+
+    litert-lm run ./qwen.litertlm --backend cpu --cpu-thread-count 4 --max-num-tokens 3072 --temperature 0 --prompt "How do solar panels generate electricity? Explain in two short sentences for a beginner."
+
+The [desktop acceptance smoke](device-benchmarks/llm-smoke.py) also passed with the supported runtime. It checked the explanation and verified that a follow-up can recover a name from prior turns. This verifies the model and native desktop runtime. Android generation, time to first token, memory pressure, and sustained headset use require the M35 pass. The app also accepts the exact Gemma 3 1B int4 artifact as an import candidate. Gemma generation has not been tested in Vani.

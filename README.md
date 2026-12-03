@@ -34,7 +34,7 @@ From the Android directory, run:
 
 The setup script downloads the official sherpa-onnx 2.0.3 Android AAR and checks the published SHA-256. The opt-in build compiles the streaming recognizer adapter against that runtime. The ordinary debug build remains available without the AAR. Model files must be provisioned separately. See [model candidates](evaluation/MODEL_CANDIDATES.md).
 
-### Streaming calculator lab
+### Headset test lab
 
 Run the Windows smoke script to provision the verified English model locally, then build the lab variant from the Android directory:
 
@@ -42,7 +42,7 @@ Run the Windows smoke script to provision the verified English model locally, th
     .\setup-sherpa.ps1
     .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest -PwithSherpa=true -PwithSherpaModel=true
 
-Only the opt-in debug APK includes the four model files. The build verifies their SHA-256 digests before packaging. The lab can be opened from Vani's calculator screen. It can use the phone mic or request a supported headset communication route. It runs a single English calculation in the foreground and uses Android's installed offline voice to read the result. No model or SDK archive is committed. The lab is for evaluation while model licensing and distribution are reviewed.
+Only the opt-in debug APK includes the four model files. The build verifies their SHA-256 digests before packaging. Open Headset test lab from the main screen. It can use the phone mic or request a supported headset communication route. It listens for one English question at a time in the foreground and uses Android's installed offline voice to read the result. No model or SDK archive is committed. The lab is for evaluation while model licensing and distribution are reviewed.
 
 ## Android tools and gateway checks
 
@@ -51,3 +51,9 @@ The **Android tools** screen offers encrypted local notes with a 90-day retentio
 The [gateway](backend/README.md) can be tested locally with npm ci and npm test from backend. Its tests use fixture credentials and provider responses. Android account sign-in and live provider validation are pending.
 
 Build the Android instrumentation APK with the :app:assembleDebugAndroidTest task. Run :app:connectedDebugAndroidTest on an authorized phone or emulator. The instrumentation suite covers the calculator screen and actual Room database behavior.
+
+## Ask Vani
+
+The main screen accepts typed and spoken questions. Calculator, current time, and today's date work immediately. For general questions, download the pinned Qwen 2.5 1.5B model (1.6 GB) once, or import the supported Gemma 3 1B int4 LiteRT file (584 MB) after obtaining it from its official model page. Vani verifies the SHA-256 digest and stores model weights in app-private storage. Weights are separate from the APK.
+
+The model streams text on-device and keeps a short in-memory follow-up context. Model output cannot trigger Android actions. Ask a current-information question to get a browser handoff. The existing authenticated backend is still separate from the app. The opt-in headset test lab uses the same local model.

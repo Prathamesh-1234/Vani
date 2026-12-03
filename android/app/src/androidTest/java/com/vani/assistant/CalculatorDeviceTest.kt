@@ -19,10 +19,10 @@ class CalculatorDeviceTest {
     fun displaysResultAndInvalidInputFeedback() {
         val field = app.onNode(hasSetTextAction())
         field.performTextReplacement("18% of 740")
-        app.onNodeWithText("Calculate").performClick()
+        app.onNodeWithText("Ask").performClick()
         app.onNodeWithText("133.2").assertIsDisplayed()
         field.performTextReplacement("6 / 0")
-        app.onNodeWithText("Calculate").performClick()
+        app.onNodeWithText("Ask").performClick()
         app.onNodeWithText("Cannot divide by zero.").assertIsDisplayed()
     }
 }

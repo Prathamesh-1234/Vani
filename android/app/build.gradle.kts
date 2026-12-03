@@ -99,6 +99,7 @@ ksp {
 
 dependencies {
     implementation("androidx.room:room-runtime:2.8.4")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
     ksp("androidx.room:room-compiler:2.8.4")
     if (withSherpa) debugImplementation(files(sherpaRuntime))
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))
