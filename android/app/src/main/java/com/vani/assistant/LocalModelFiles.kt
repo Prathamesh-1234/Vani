@@ -14,6 +14,12 @@ import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 enum class LocalModel(val label: String, val bytes: Long, val sha256: String, val downloadUrl: String? = null) {
+    GEMMA_4(
+        "Gemma 4 E2B",
+        2_588_147_712L,
+        "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/6e5c4f1e395deb959c494953478fa5cec4b8008f/gemma-4-E2B-it.litertlm",
+    ),
     QWEN(
         "Qwen 2.5 1.5B",
         1_597_922_856L,
@@ -30,9 +36,19 @@ enum class LocalModel(val label: String, val bytes: Long, val sha256: String, va
 class LocalModelFiles(context: Context) {
     private val app = context.applicationContext
     private val directory = File(app.noBackupFilesDir, "models")
+    private val preferences = app.getSharedPreferences("offline_model", Context.MODE_PRIVATE)
 
-    fun installed(): LocalModel? = listOf(LocalModel.GEMMA, LocalModel.QWEN).firstOrNull {
-        file(it).length() == it.bytes
+    fun installed(): LocalModel? {
+        val preferred = preferences.getString("selected", null)
+        return LocalModel.entries.firstOrNull { it.name == preferred && isInstalled(it) }
+            ?: LocalModel.entries.firstOrNull(::isInstalled)
+    }
+
+    fun isInstalled(model: LocalModel): Boolean = file(model).length() == model.bytes
+
+    fun select(model: LocalModel) {
+        check(isInstalled(model))
+        preferences.edit().putString("selected", model.name).apply()
     }
 
     fun file(model: LocalModel): File = File(directory, "${model.name.lowercase()}.litertlm")

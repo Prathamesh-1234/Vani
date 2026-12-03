@@ -140,13 +140,30 @@ class MainActivity : ComponentActivity() {
                 searchQuery?.let { query ->
                     Button(onClick = { openSearch(query) }, enabled = !busy) { Text("Search in browser") }
                 }
-                if (installed == null && !busy && !listening) {
-                    Text("Set up offline answers", style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = { installModel { callback -> models.download(LocalModel.QWEN, callback) } }) {
-                        Text("Download Qwen 2.5 (1.6 GB)")
+                if (!busy && !listening) {
+                    Text(installed?.let { "Offline model · ${it.label}" } ?: "Set up offline answers")
+                    if (!models.isInstalled(LocalModel.GEMMA_4)) {
+                        Button(onClick = {
+                            installModel(LocalModel.GEMMA_4) { callback -> models.download(LocalModel.GEMMA_4, callback) }
+                        }) {
+                            Text("Download Gemma 4 E2B (2.59 GB)")
+                        }
                     }
-                    TextButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) { Text("Import Gemma 3 1B model") }
-                    TextButton(onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
+                    val alternate = if (installed == LocalModel.GEMMA_4) LocalModel.QWEN else LocalModel.GEMMA_4
+                    if (alternate != installed && models.isInstalled(alternate)) {
+                        TextButton(onClick = {
+                            models.select(alternate)
+                            installed = alternate
+                            newConversation()
+                        }) { Text("Use ${alternate.label}") }
+                    }
+                    if (installed == null) {
+                        TextButton(onClick = { installModel { callback -> models.download(LocalModel.QWEN, callback) } }) {
+                            Text("Download Qwen 2.5 (1.6 GB)")
+                        }
+                        TextButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) { Text("Import Gemma 3 1B model") }
+                        TextButton(onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
+                    }
                 }
                 if (history.isNotEmpty() && !busy && !listening) {
                     TextButton(onClick = ::newConversation) { Text("New conversation") }
@@ -263,7 +280,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun installModel(action: suspend ((Int) -> Unit) -> Unit) {
+    private fun installModel(activate: LocalModel? = null, action: suspend ((Int) -> Unit) -> Unit) {
         if (busy) return
         status = "Installing the offline model."
         progress = 0
@@ -272,7 +289,10 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { if (id == workId && busy) progress = percent }
             }
             if (id == workId) {
+                activate?.let(models::select)
+                val previous = installed
                 installed = models.installed()
+                if (previous != installed) history = emptyList()
                 status = "${installed?.label ?: "Model"} ready. Tap Ask to continue."
                 if (pendingQuestion != null) input = pendingQuestion.orEmpty()
             }

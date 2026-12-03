@@ -1,4 +1,4 @@
-"""Check the supported Qwen artifact with the LiteRT-LM 0.18.1 Python runtime."""
+"""Check a pinned Vani model with the LiteRT-LM 0.18.1 Python runtime."""
 
 import argparse
 import hashlib
@@ -8,7 +8,10 @@ from pathlib import Path
 from litert_lm import Engine
 
 
-EXPECTED_SHA256 = "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e"
+MODEL_NAMES = {
+    "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e": "Qwen 2.5 1.5B",
+    "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c": "Gemma 4 E2B",
+}
 SYSTEM_MESSAGE = "You are Vani, a helpful offline assistant. Keep answers concise."
 
 
@@ -32,11 +35,13 @@ def set_timer(seconds: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", type=Path, help="Path to the pinned Qwen .litertlm file")
+    parser.add_argument("model", type=Path, help="Path to a pinned Vani .litertlm file")
     args = parser.parse_args()
     with args.model.open("rb") as model:
-        if hashlib.file_digest(model, "sha256").hexdigest() != EXPECTED_SHA256:
+        name = MODEL_NAMES.get(hashlib.file_digest(model, "sha256").hexdigest())
+        if name is None:
             raise ValueError("Unexpected model digest.")
+    print(f"Verified {name}", flush=True)
 
     started = time.monotonic()
     with Engine(str(args.model.resolve()), max_num_tokens=3072) as engine:

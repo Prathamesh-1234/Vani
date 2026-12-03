@@ -49,7 +49,7 @@ class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles
                 Log.i("VaniInference", "model=$model loading")
             }
             val ready = load(model)
-            val capabilities = if (model == LocalModel.QWEN) androidToolsFor(prompt) else emptyList()
+            val capabilities = if (model == LocalModel.GEMMA) emptyList() else androidToolsFor(prompt)
             onStage(LocalAnswerStage.Generating)
             Log.i("VaniInference", "model=$model ready_ms=${SystemClock.elapsedRealtime() - start} tools=${capabilities.size}")
             val config = ConversationConfig(
