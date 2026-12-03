@@ -40,6 +40,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SherpaLabActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val router = InformationRouter()
+    private val tools = AndroidToolCoordinator()
+    private val androidTools by lazy { AndroidActionExecutor(this) }
+    private var proposed by mutableStateOf<ActionOffer?>(null)
     private var responseJob: Job? = null
     private var responseVersion = 0L
     private var history = emptyList<AnswerTurn>()
@@ -123,6 +126,7 @@ class SherpaLabActivity : ComponentActivity() {
                         }
                         if (transcript.isNotBlank()) Text(transcript)
                         if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.headlineMedium)
+                        ToolReview(proposed, ::clearProposal, ::confirmTool)
                     }
                 }
             }
@@ -243,6 +247,7 @@ class SherpaLabActivity : ComponentActivity() {
                 status = "This question needs current sources."
                 searchQuery = request.query
             }
+            is InformationRequest.UseAndroid -> showProposal(listOf(request.call))
             is InformationRequest.Explain -> answerOnDevice(request.question)
         }
     }
@@ -266,11 +271,13 @@ class SherpaLabActivity : ComponentActivity() {
                     }
                 }
                 if (version == responseVersion && route == routeState && !routes.isInCall) {
-                    if (result.isBlank()) {
+                    if (result.calls.isNotEmpty()) {
+                        showProposal(result.calls)
+                    } else if (result.text.isBlank()) {
                         status = "The local model returned no answer."
                     } else {
-                        history = recentAnswerContext(history + AnswerTurn(question, result))
-                        present(result)
+                        history = recentAnswerContext(history + AnswerTurn(question, result.text))
+                        present(result.text)
                     }
                 }
             } catch (failure: CancellationException) {
@@ -297,7 +304,46 @@ class SherpaLabActivity : ComponentActivity() {
         status = if (speech.speak(result)) "Answer" else "Answer. Offline voice unavailable."
     }
 
+    private fun showProposal(calls: List<ModelToolCall>) {
+        answer = ""
+        searchQuery = null
+        proposed = tools.propose(calls)
+        status = if (proposed == null) "I couldn't verify that action. Ask for one specific action." else ""
+    }
+
+    private fun clearProposal() {
+        tools.clear()
+        proposed = null
+    }
+
+    private fun confirmTool(offer: ActionOffer) {
+        val action = tools.confirm(offer, androidTools.unlocked)
+        proposed = null
+        if (action == null) {
+            status = "Open the unlocked app and ask again."
+            return
+        }
+        busy = true
+        val version = ++responseVersion
+        responseJob = lifecycleScope.launch {
+            try {
+                val result = androidTools.execute(action)
+                if (version == responseVersion) status = result
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (version == responseVersion) status = "The Android action failed."
+            } finally {
+                if (version == responseVersion) {
+                    responseJob = null
+                    busy = false
+                }
+            }
+        }
+    }
+
     private fun cancel() {
+        clearProposal()
         operation?.set(false)
         if (responseJob?.isActive == true) {
             responseVersion++

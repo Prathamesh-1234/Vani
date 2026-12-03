@@ -49,6 +49,9 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val router = InformationRouter()
+    private val tools = AndroidToolCoordinator()
+    private val androidTools by lazy { AndroidActionExecutor(this) }
+    private var proposed by mutableStateOf<ActionOffer?>(null)
     private lateinit var recognizer: AndroidCommandRecognizer
     private lateinit var speech: OfflineSpeechOutput
     private lateinit var models: LocalModelFiles
@@ -86,7 +89,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) { QuestionScreen() }
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    QuestionScreen()
+                    ToolReview(proposed, ::clearProposal, ::confirmTool)
+                }
             }
         }
     }
@@ -103,7 +109,7 @@ class MainActivity : ComponentActivity() {
                 Text(getString(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
                 OutlinedTextField(
                     value = input,
-                    onValueChange = { input = it.take(1_000) },
+                    onValueChange = { input = it.take(1_000); clearProposal() },
                     label = { Text("Ask Vani") },
                     placeholder = { Text("How do solar panels work?") },
                     modifier = Modifier.fillMaxWidth(),
@@ -156,6 +162,7 @@ class MainActivity : ComponentActivity() {
 
     private fun ask(readAloud: Boolean = false) {
         if (busy || listening || input.isBlank()) return
+        clearProposal()
         speech.stop()
         status = ""
         answer = ""
@@ -172,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 status = "This question needs current sources."
                 searchQuery = route.query
             }
+            is InformationRequest.UseAndroid -> showProposal(listOf(route.call))
             is InformationRequest.Explain -> {
                 val model = installed
                 if (model == null) {
@@ -199,14 +207,44 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (id == workId) {
-                answer = result
-                if (result.isBlank()) {
-                    status = "The local model returned no answer."
+                if (result.calls.isNotEmpty()) {
+                    showProposal(result.calls)
                 } else {
-                    history = recentAnswerContext(history + AnswerTurn(question, result))
-                    if (readAloud) speak(result)
+                    answer = result.text
+                    if (result.text.isBlank()) {
+                        status = "The local model returned no answer."
+                    } else {
+                        history = recentAnswerContext(history + AnswerTurn(question, result.text))
+                        if (readAloud) speak(result.text)
+                    }
                 }
             }
+        }
+    }
+
+    private fun showProposal(calls: List<ModelToolCall>) {
+        answer = ""
+        answerSource = ""
+        searchQuery = null
+        proposed = tools.propose(calls)
+        status = if (proposed == null) "I couldn't verify that action. Ask for one specific action." else ""
+    }
+
+    private fun clearProposal() {
+        tools.clear()
+        proposed = null
+    }
+
+    private fun confirmTool(offer: ActionOffer) {
+        val action = tools.confirm(offer, androidTools.unlocked)
+        proposed = null
+        if (action == null) {
+            status = "Open the unlocked app and ask again."
+            return
+        }
+        launchWork("The Android action failed.") { id ->
+            val result = androidTools.execute(action)
+            if (id == workId) status = result
         }
     }
 
@@ -323,6 +361,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        clearProposal()
         recognizer.stop()
         speech.stop()
         listening = false

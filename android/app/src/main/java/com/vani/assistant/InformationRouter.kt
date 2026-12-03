@@ -10,6 +10,7 @@ sealed interface InformationRequest {
     data class Direct(val text: String) : InformationRequest
     data class Explain(val question: String) : InformationRequest
     data class Live(val query: String) : InformationRequest
+    data class UseAndroid(val call: ModelToolCall) : InformationRequest
 }
 
 class InformationRouter(
@@ -37,6 +38,7 @@ class InformationRouter(
             "what's today's date", "what is today's date", "what is the date", "today's date" ->
                 return InformationRequest.Direct(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).format(now))
         }
+        explicitAndroidCall(question)?.let { return InformationRequest.UseAndroid(it) }
         if (liveRequest.containsMatchIn(question)) {
             val query = question.replace(Regex("^(?:search(?: the web)? for|look up|find online)\\s+", RegexOption.IGNORE_CASE), "")
             return InformationRequest.Live(query)

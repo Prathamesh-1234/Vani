@@ -12,6 +12,24 @@ EXPECTED_SHA256 = "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f012
 SYSTEM_MESSAGE = "You are Vani, a helpful offline assistant. Keep answers concise."
 
 
+def directions(destination: str) -> str:
+    """Suggest Maps directions to a user-requested destination.
+
+    Args:
+        destination: Place or address supplied by the user.
+    """
+    raise AssertionError("The model must not execute a tool.")
+
+
+def set_timer(seconds: str) -> str:
+    """Suggest opening Clock for a countdown.
+
+    Args:
+        seconds: Whole seconds written as digits.
+    """
+    raise AssertionError("The model must not execute a tool.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, help="Path to the pinned Qwen .litertlm file")
@@ -44,6 +62,21 @@ def main() -> None:
         if "sunrise" not in follow_up.lower():
             raise AssertionError(f"Follow-up lost the context: {follow_up}")
         print(f"Follow-up: {follow_up}", flush=True)
+
+        with engine.create_conversation(
+            system_message=SYSTEM_MESSAGE + " If the user requests an Android action, select the appropriate tool.",
+            tools=[directions, set_timer],
+            automatic_tool_calling=False,
+            max_output_tokens=96,
+        ) as conversation:
+            proposed = conversation.send_message(
+                "I need to find my way to Delhi Station. Please open directions to Delhi Station."
+            ).tool_calls
+        if len(proposed) != 1 or proposed[0].name != "directions":
+            raise AssertionError(f"Expected exactly one directions proposal, got {proposed}")
+        if "delhi station" not in str(proposed[0].arguments.get("destination")).lower():
+            raise AssertionError(f"Incorrect destination: {proposed[0].arguments}")
+        print("Directions proposal validated without executing a tool.", flush=True)
 
 
 if __name__ == "__main__":

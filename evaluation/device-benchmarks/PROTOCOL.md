@@ -60,3 +60,7 @@ For notes, create, correct, and delete a test fixture on the device. Restart the
 3. Switch off connectivity. Ask the solar panel question, then ask a short follow-up. Confirm that the first answer begins to display before generation finishes and that both turns stay on the phone. Cancel a longer response and check that no late chunks appear.
 4. Repeat over the microphone and in the headset test lab. Confirm spoken output on the selected device and test interruption by starting a new request. Record cold and warm time to first visible token, time to first audible output, memory, and thermal behavior.
 5. Ask a current-information question. Vani should offer a browser search for supported live-query patterns and only send the query after the user opens the browser. Verify the authenticated in-app search separately after gateway configuration.
+
+## Android agent acceptance checks
+
+Exercise a deterministic timer and note, then ask Qwen to propose directions from a natural-language request. For each, dismiss the first offer and verify that nothing happens. Repeat, review the exact values, and confirm once. Cancel a calendar or SMS draft in the destination app and verify that it was not saved or sent. Test a missing Clock or Maps handler, locked device, revoked calendar permission, and a contact picker that returns no number. Test an old confirmation after changing the request. Consult the local tests for malformed and multiple proposals.

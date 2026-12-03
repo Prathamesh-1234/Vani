@@ -46,6 +46,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class LocalToolsActivity : ComponentActivity() {
+    companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
     private enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
 
     private var page by mutableStateOf(Page.Notes)
@@ -155,7 +156,19 @@ class LocalToolsActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (page == Page.Notes) refreshNotes()
+        val request = intent.getStringExtra(EXTRA_REQUEST)
+        intent.removeExtra(EXTRA_REQUEST)
+        when (request) {
+            "calendar" -> {
+                page = Page.Calendar
+                fetchCalendar()
+            }
+            "contact" -> {
+                page = Page.Phone
+                pickContact()
+            }
+            else -> if (page == Page.Notes) refreshNotes()
+        }
     }
 
     override fun onStop() {

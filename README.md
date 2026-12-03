@@ -57,3 +57,18 @@ Build the Android instrumentation APK with the :app:assembleDebugAndroidTest tas
 The main screen accepts typed and spoken questions. Calculator, current time, and today's date work immediately. For general questions, download the pinned Qwen 2.5 1.5B model (1.6 GB) once, or import the supported Gemma 3 1B int4 LiteRT file (584 MB) after obtaining it from its official model page. Vani verifies the SHA-256 digest and stores model weights in app-private storage. Weights are separate from the APK.
 
 The model streams text on-device and keeps a short in-memory follow-up context. Model output cannot trigger Android actions. Ask a current-information question to get a browser handoff. The existing authenticated backend is still separate from the app. The opt-in headset test lab uses the same local model.
+
+## Android agent tools
+
+The generalist uses one local Qwen model and delegates tool validation to Organizer, Communication, Navigation, or Device. Clear requests can use the same delegates without loading the model. Android handles actual provider permissions and app-to-app handoff. One reviewed action is allowed per request. Tool proposals are never executed directly by the model.
+
+| Delegate | Actions |
+|---|---|
+| Organizer | Read today's calendar, review a calendar event draft, save a local encrypted note |
+| Communication | Choose a contact number, open the dialer, review an SMS draft |
+| Navigation | Open Maps directions |
+| Device | Open Clock for an alarm or timer, open Camera, open a supported Settings page |
+
+Try “Set a timer for 5 minutes” or “Take a note: bring the umbrella” before downloading the model. With Qwen installed, try “I need to find my way to Delhi Station. Please open directions.” Vani previews the exact action. The model does not receive contact records or calendar contents. A calendar draft or message remains editable in the destination app, where the user decides whether to save or send it.
+
+This registry can grow as each capability gains a validation policy and device test. App availability and platform permissions vary by device.
