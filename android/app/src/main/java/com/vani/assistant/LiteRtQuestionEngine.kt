@@ -1,6 +1,8 @@
 package com.vani.assistant
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -17,6 +19,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal const val LOCAL_ANSWER_TIMEOUT_MS = 90_000L
+
+internal enum class LocalAnswerStage(val label: String) {
+    Waiting("Waiting for the local model…"),
+    Loading("Loading the local model. The first answer may take longer."),
+    Generating("Generating an answer on this phone…"),
+}
+
 /** Owns one warm text-only engine. It has no authority to invoke tools or access user data. */
 class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles) {
     private val cacheDir = context.cacheDir.absolutePath
@@ -24,14 +34,24 @@ class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles
     private var engine: Engine? = null
     private var loaded: LocalModel? = null
 
-    suspend fun answer(
+    internal suspend fun answer(
         model: LocalModel,
         prompt: String,
         history: List<AnswerTurn>,
+        onStage: suspend (LocalAnswerStage) -> Unit = {},
         onText: suspend (String) -> Unit,
     ): ModelReply = withContext(Dispatchers.Default) {
+        onStage(LocalAnswerStage.Waiting)
         lock.withLock {
+            val start = SystemClock.elapsedRealtime()
+            if (loaded != model) {
+                onStage(LocalAnswerStage.Loading)
+                Log.i("VaniInference", "model=$model loading")
+            }
             val ready = load(model)
+            val capabilities = if (model == LocalModel.QWEN) androidToolsFor(prompt) else emptyList()
+            onStage(LocalAnswerStage.Generating)
+            Log.i("VaniInference", "model=$model ready_ms=${SystemClock.elapsedRealtime() - start} tools=${capabilities.size}")
             val config = ConversationConfig(
                 systemInstruction = Contents.of(
                     "You are Vani, a helpful offline assistant. Answer the user's question directly in their language. " +
@@ -42,17 +62,21 @@ class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles
                 initialMessages = recentAnswerContext(history).flatMap {
                     listOf(Message.user(it.question), Message.model(it.answer))
                 },
-                tools = if (model == LocalModel.QWEN) DeviceCapability.entries.map { tool(ProposalOnlyTool(it)) } else emptyList(),
+                tools = capabilities.map { tool(ProposalOnlyTool(it)) },
                 automaticToolCalling = false,
                 maxOutputToken = 192,
             )
             ready.createConversation(config).use { session ->
                 val answer = StringBuilder()
+                val sendStart = SystemClock.elapsedRealtime()
                 val requests = linkedSetOf<ModelToolCall>()
                 session.sendMessageAsync(prompt.take(1_000)).collect { message ->
                     message.toolCalls.take(2).forEach { requests.add(ModelToolCall(it.name, it.arguments)) }
                     if (requests.isEmpty()) {
                         val text = message.contents.toString()
+                        if (answer.isEmpty() && text.isNotEmpty()) {
+                            Log.i("VaniInference", "model=$model first_text_ms=${SystemClock.elapsedRealtime() - sendStart}")
+                        }
                         answer.append(text)
                         if (text.isNotEmpty()) onText(answer.toString())
                     }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
     private var searchQuery by mutableStateOf<String?>(null)
     private var pendingQuestion: String? = null
     private var task: Job? = null
+    private var answerWatchdog: Job? = null
     private var workId = 0L
     private var history = emptyList<AnswerTurn>()
 
@@ -131,7 +134,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (answer.isNotBlank()) {
                     if (answerSource.isNotBlank()) Text(answerSource, style = MaterialTheme.typography.labelMedium)
-                    Text(answer, style = MaterialTheme.typography.bodyLarge)
+                    Text(answer, modifier = Modifier.testTag("local-answer"), style = MaterialTheme.typography.bodyLarge)
                     if (!busy) TextButton(onClick = { speak(answer) }) { Text("Read aloud") }
                 }
                 searchQuery?.let { query ->
@@ -194,11 +197,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun generate(model: LocalModel, question: String, readAloud: Boolean) {
-        status = "Preparing local answer."
+        status = LocalAnswerStage.Waiting.label
         searchQuery = question
         answerSource = model.label + " · On device"
         launchWork("Could not run this model on the phone.") { id ->
-            val result = engine.answer(model, question, history) { draft ->
+            val result = engine.answer(model, question, history, onStage = { stage ->
+                withContext(Dispatchers.Main.immediate) {
+                    if (id == workId) status = stage.label
+                }
+            }) { draft ->
                 withContext(Dispatchers.Main.immediate) {
                     if (id == workId) {
                         status = ""
@@ -218,6 +225,14 @@ class MainActivity : ComponentActivity() {
                         if (readAloud) speak(result.text)
                     }
                 }
+            }
+        }
+        val id = workId
+        answerWatchdog = lifecycleScope.launch {
+            delay(LOCAL_ANSWER_TIMEOUT_MS)
+            if (id == workId && busy) {
+                cancelWork()
+                status = "The local model timed out. Try again or search in the browser."
             }
         }
     }
@@ -280,6 +295,7 @@ class MainActivity : ComponentActivity() {
             } catch (_: LinkageError) {
                 if (id == workId) status = "The local model runtime is unavailable on this phone."
             } finally {
+                if (id == workId) answerWatchdog?.cancel()
                 if (id == workId) {
                     busy = false
                     progress = null
@@ -291,6 +307,7 @@ class MainActivity : ComponentActivity() {
     private fun cancelWork() {
         if (!busy) return
         workId++
+        answerWatchdog?.cancel()
         task?.cancel()
         busy = false
         progress = null

@@ -24,3 +24,9 @@ To reproduce with a verified local copy of the model and the 0.18.1 CLI:
     litert-lm run ./qwen.litertlm --backend cpu --cpu-thread-count 4 --max-num-tokens 3072 --temperature 0 --prompt "How do solar panels generate electricity? Explain in two short sentences for a beginner."
 
 The [desktop acceptance smoke](device-benchmarks/llm-smoke.py) also passed with the supported runtime. It checked the explanation and verified that a follow-up can recover a name from prior turns. This verifies the model and native desktop runtime. Android generation, time to first token, memory pressure, and sustained headset use require the M35 pass. The app also accepts the exact Gemma 3 1B int4 artifact as an import candidate. Gemma generation has not been tested in Vani.
+
+### Qwen first-token delay
+
+A warm Windows A/B check used the same model, runtime, system instructions, and short Tokyo question. With all 11 Android tool schemas attached, the first token took 59.7 and 58.2 seconds. With no tool schemas, it took 7.2 and 7.4 seconds. All four runs answered Tokyo. Vani now omits tool schemas for ordinary information questions and selects relevant tool groups using English action cues. The app distinguishes loading from generation and ends the visible wait after 90 seconds if a local request stalls.
+
+On December 3, 2026, the Samsung Galaxy M35 (SM-M356B, API 37) passed the typed-question and follow-up smoke test with the SHA-256-verified Qwen model. The cold engine load took 9.0 seconds and the first output took another 6.5 seconds after submission to the runtime. The follow-up produced first text in 4.8 seconds on the warm engine. Both generated answers used zero tool schemas. The same run confirmed a browser offer for an information request that needs current sources. These measurements cover the typed flow. Headset response timing is pending.

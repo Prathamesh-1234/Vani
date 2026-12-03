@@ -61,6 +61,18 @@ For notes, create, correct, and delete a test fixture on the device. Restart the
 4. Repeat over the microphone and in the headset test lab. Confirm spoken output on the selected device and test interruption by starting a new request. Record cold and warm time to first visible token, time to first audible output, memory, and thermal behavior.
 5. Ask a current-information question. Vani should offer a browser search for supported live-query patterns and only send the query after the user opens the browser. Verify the authenticated in-app search separately after gateway configuration.
 
+### Repeatable installed-app smoke test
+
+1. Install the debug and debug Android test APKs. Open Vani, install a supported model, and confirm Vani reports it ready. Turn off Wi-Fi and mobile data on the test phone; the test does not change device settings.
+2. Run the test over USB ADB:
+
+   ```text
+   adb shell am instrument -w -e class com.vani.assistant.OfflineQuestionDeviceTest -e vaniOfflineModel true com.vani.assistant.test/androidx.test.runner.AndroidJUnitRunner
+   ```
+
+   Build and install both APKs from `android/` with `./gradlew :app:installDebug :app:installDebugAndroidTest` (use `.\gradlew.bat` on Windows). Installing an app update retains its model; uninstalling the app removes it.
+3. Save the instrumentation output and record the phone, build, installed model, and connectivity state. The model check is intentionally skipped without the opt-in argument. A pass covers the typed general-question and follow-up path on Android, and the browser offer for live information. It does not prove headset routing, spoken reply timing, or automatic interruption.
+
 ## Android agent acceptance checks
 
 Exercise a deterministic timer and note, then ask Qwen to propose directions from a natural-language request. For each, dismiss the first offer and verify that nothing happens. Repeat, review the exact values, and confirm once. Cancel a calendar or SMS draft in the destination app and verify that it was not saved or sent. Test a missing Clock or Maps handler, locked device, revoked calendar permission, and a contact picker that returns no number. Test an old confirmation after changing the request. Consult the local tests for malformed and multiple proposals.

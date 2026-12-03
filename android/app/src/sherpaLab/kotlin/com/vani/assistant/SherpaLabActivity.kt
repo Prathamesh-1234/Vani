@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,6 +45,7 @@ class SherpaLabActivity : ComponentActivity() {
     private val androidTools by lazy { AndroidActionExecutor(this) }
     private var proposed by mutableStateOf<ActionOffer?>(null)
     private var responseJob: Job? = null
+    private var answerWatchdog: Job? = null
     private var responseVersion = 0L
     private var history = emptyList<AnswerTurn>()
     private var searchQuery by mutableStateOf<String?>(null)
@@ -262,12 +264,19 @@ class SherpaLabActivity : ComponentActivity() {
         val route = routeState
         val version = ++responseVersion
         busy = true
-        status = "Preparing local answer."
+        status = LocalAnswerStage.Waiting.label
         responseJob = lifecycleScope.launch {
             try {
-                val result = app.questions.answer(model, question, history) { chunk ->
+                val result = app.questions.answer(model, question, history, onStage = { stage ->
                     withContext(Dispatchers.Main.immediate) {
-                        if (version == responseVersion) answer = chunk
+                        if (version == responseVersion) status = stage.label
+                    }
+                }) { chunk ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if (version == responseVersion) {
+                            status = ""
+                            answer = chunk
+                        }
                     }
                 }
                 if (version == responseVersion && route == routeState && !routes.isInCall) {
@@ -288,9 +297,18 @@ class SherpaLabActivity : ComponentActivity() {
                 if (version == responseVersion) status = "The offline model runtime is unavailable on this phone."
             } finally {
                 if (version == responseVersion) {
+                    answerWatchdog?.cancel()
                     responseJob = null
                     busy = false
                 }
+            }
+        }
+        answerWatchdog = lifecycleScope.launch {
+            delay(LOCAL_ANSWER_TIMEOUT_MS)
+            if (version == responseVersion && busy) {
+                cancel()
+                status = "The local model timed out."
+                searchQuery = question
             }
         }
     }
@@ -335,6 +353,7 @@ class SherpaLabActivity : ComponentActivity() {
                 if (version == responseVersion) status = "The Android action failed."
             } finally {
                 if (version == responseVersion) {
+                    answerWatchdog?.cancel()
                     responseJob = null
                     busy = false
                 }
@@ -346,6 +365,7 @@ class SherpaLabActivity : ComponentActivity() {
         clearProposal()
         operation?.set(false)
         if (responseJob?.isActive == true) {
+            answerWatchdog?.cancel()
             responseVersion++
             responseJob?.cancel()
             responseJob = null
