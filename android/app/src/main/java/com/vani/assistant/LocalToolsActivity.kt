@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +40,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -49,6 +52,12 @@ class LocalToolsActivity : ComponentActivity() {
     companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
     private enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
 
+    private val power get() = (application as VaniApplication).power
+    private var powerObserver: AutoCloseable? = null
+    private var toolJob: Job? = null
+    private var toolVersion = 0L
+    private var calendarRequested = false
+    private var contactRequested = false
     private var page by mutableStateOf(Page.Notes)
     private var message by mutableStateOf("")
     private var busy by mutableStateOf(false)
@@ -64,11 +73,17 @@ class LocalToolsActivity : ComponentActivity() {
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
 
     private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        val requested = calendarRequested
+        calendarRequested = false
+        if (!requested || !power.enabled) return@registerForActivityResult
         if (it && page == Page.Calendar) readToday()
         else if (!it) message = "Calendar access was denied."
     }
 
     private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val requested = contactRequested
+        contactRequested = false
+        if (!requested || !power.enabled) return@registerForActivityResult
         val picked = it.data?.data
         if (it.resultCode == RESULT_OK && picked?.scheme == "content" &&
             picked.authority == ContactsContract.AUTHORITY && isUnlocked()) {
@@ -88,66 +103,80 @@ class LocalToolsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        powerObserver = power.observe { enabled ->
+            if (!enabled) {
+                calendarRequested = false
+                contactRequested = false
+                stopToolWork()
+            } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && page == Page.Notes) refreshNotes()
+        }
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
-                Surface {
-                    Column(
-                        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Android tools", style = MaterialTheme.typography.headlineMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Page.entries.forEach { item ->
-                                TextButton(onClick = {
-                                    page = item
-                                    message = ""
-                                    if (page == Page.Notes) refreshNotes()
-                                }, enabled = !busy && page != item) { Text(item.label) }
-                            }
+            VaniTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.safeDrawingPadding().imePadding().fillMaxSize()) {
+                        VaniHeader("Tools", "Work with apps on this phone", power)
+                        if (!power.enabled) {
+                            PausedVani(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                            return@Column
                         }
-                        when (page) {
-                            Page.Notes -> {
-                                OutlinedTextField(note, { note = it.take(2_000) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
-                                Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
-                                    Text(if (editing == null) "Save note" else "Save edit")
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Page.entries.forEach { item ->
+                                    TextButton(onClick = {
+                                        page = item
+                                        message = ""
+                                        if (page == Page.Notes) refreshNotes()
+                                    }, enabled = !busy && page != item) { Text(item.label) }
                                 }
-                                if (editing != null) TextButton(onClick = ::clearNoteEditor) { Text("Cancel edit") }
-                                notes.forEach { item ->
-                                    Text(item.text)
-                                    Row {
-                                        TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { Text("Edit") }
-                                        TextButton(onClick = { pendingDelete = item }, enabled = !busy) { Text("Delete") }
+                            }
+                            when (page) {
+                                Page.Notes -> {
+                                    OutlinedTextField(note, { note = it.take(2_000) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+                                    Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
+                                        Text(if (editing == null) "Save note" else "Save edit")
+                                    }
+                                    if (editing != null) TextButton(onClick = ::clearNoteEditor) { Text("Cancel edit") }
+                                    notes.forEach { item ->
+                                        Text(item.text)
+                                        Row {
+                                            TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { Text("Edit") }
+                                            TextButton(onClick = { pendingDelete = item }, enabled = !busy) { Text("Delete") }
+                                        }
                                     }
                                 }
+                                Page.Calendar -> {
+                                    Button(onClick = ::fetchCalendar, enabled = !busy) { Text("Today's events") }
+                                    OutlinedTextField(title, { title = it.take(200) }, label = { Text("Event title") })
+                                    OutlinedTextField(date, { date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
+                                    OutlinedTextField(time, { time = it.take(5) }, label = { Text("Time (24-hour HH:MM)") }, singleLine = true)
+                                    Button(onClick = ::openCalendarDraft) { Text("Review in Calendar") }
+                                }
+                                Page.Phone -> {
+                                    Button(onClick = ::pickContact, enabled = !busy) { Text("Choose contact number") }
+                                    OutlinedTextField(number, { number = it.take(40) }, label = { Text("Phone number") }, singleLine = true)
+                                    Button(onClick = ::openDialer, enabled = !busy) { Text("Open dialer") }
+                                }
+                                Page.Maps -> {
+                                    OutlinedTextField(destination, { destination = it.take(240) }, label = { Text("Destination") }, singleLine = true)
+                                    Button(onClick = ::openDirections) { Text("Open directions") }
+                                }
                             }
-                            Page.Calendar -> {
-                                Button(onClick = ::fetchCalendar, enabled = !busy) { Text("Today's events") }
-                                OutlinedTextField(title, { title = it.take(200) }, label = { Text("Event title") })
-                                OutlinedTextField(date, { date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
-                                OutlinedTextField(time, { time = it.take(5) }, label = { Text("Time (24-hour HH:MM)") }, singleLine = true)
-                                Button(onClick = ::openCalendarDraft) { Text("Review in Calendar") }
-                            }
-                            Page.Phone -> {
-                                Button(onClick = ::pickContact, enabled = !busy) { Text("Choose contact number") }
-                                OutlinedTextField(number, { number = it.take(40) }, label = { Text("Phone number") }, singleLine = true)
-                                Button(onClick = ::openDialer, enabled = !busy) { Text("Open dialer") }
-                            }
-                            Page.Maps -> {
-                                OutlinedTextField(destination, { destination = it.take(240) }, label = { Text("Destination") }, singleLine = true)
-                                Button(onClick = ::openDirections) { Text("Open directions") }
-                            }
+                            if (busy) Text("Working…")
+                            if (message.isNotEmpty()) Text(message)
                         }
-                        if (busy) Text("Working…")
-                        if (message.isNotEmpty()) Text(message)
-                    }
-                    pendingDelete?.let { item ->
-                        AlertDialog(
-                            onDismissRequest = { pendingDelete = null },
-                            title = { Text("Delete this note?") },
-                            confirmButton = { TextButton(onClick = { deleteNote(item.id) }) { Text("Delete") } },
-                            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
-                        )
+                        pendingDelete?.let { item ->
+                            AlertDialog(
+                                onDismissRequest = { pendingDelete = null },
+                                title = { Text("Delete this note?") },
+                                text = { TextButton(onClick = { power.setEnabled(false) }) { Text("Pause Vani") } },
+                                confirmButton = { TextButton(onClick = { deleteNote(item.id) }) { Text("Delete") } },
+                                dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+                            )
+                        }
                     }
                 }
             }
@@ -158,6 +187,7 @@ class LocalToolsActivity : ComponentActivity() {
         super.onStart()
         val request = intent.getStringExtra(EXTRA_REQUEST)
         intent.removeExtra(EXTRA_REQUEST)
+        if (!power.enabled) return
         when (request) {
             "calendar" -> {
                 page = Page.Calendar
@@ -172,11 +202,24 @@ class LocalToolsActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        stopToolWork()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        powerObserver?.close()
+        super.onDestroy()
+    }
+
+    private fun stopToolWork() {
+        toolVersion++
+        toolJob?.cancel()
+        toolJob = null
+        busy = false
         notes = emptyList()
         clearNoteEditor()
         pendingDelete = null
         message = ""
-        super.onStop()
     }
 
     private fun clearNoteEditor() {
@@ -215,7 +258,10 @@ class LocalToolsActivity : ComponentActivity() {
     private fun fetchCalendar() {
         if (!isUnlocked()) return
         if (checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) readToday()
-        else calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+        else if (!calendarRequested) {
+            calendarRequested = true
+            calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+        }
     }
 
     private fun readToday() = runIo<List<String>>({
@@ -252,10 +298,12 @@ class LocalToolsActivity : ComponentActivity() {
     }
 
     private fun pickContact() {
-        if (!isUnlocked()) return
+        if (!isUnlocked() || contactRequested) return
         try {
+            contactRequested = true
             contactPicker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
         } catch (_: ActivityNotFoundException) {
+            contactRequested = false
             message = "No contacts picker is available."
         }
     }
@@ -274,6 +322,7 @@ class LocalToolsActivity : ComponentActivity() {
     }
 
     private fun isUnlocked(): Boolean {
+        if (!power.enabled) return false
         if (!keyguard.isDeviceLocked) return true
         message = "Unlock the phone to continue."
         return false
@@ -293,16 +342,17 @@ class LocalToolsActivity : ComponentActivity() {
     private fun <T> runIo(work: suspend () -> T, success: (T) -> Unit) {
         if (busy || !isUnlocked()) return
         busy = true
-        lifecycleScope.launch {
+        val version = ++toolVersion
+        toolJob = lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { work() }
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && isUnlocked()) success(result)
+                if (version == toolVersion && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && isUnlocked()) success(result)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) message = "This data is unavailable."
+                if (version == toolVersion && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) message = "This data is unavailable."
             } finally {
-                busy = false
+                if (version == toolVersion) busy = false
             }
         }
     }

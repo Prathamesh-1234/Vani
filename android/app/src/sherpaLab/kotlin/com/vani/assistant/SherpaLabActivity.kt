@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +40,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Opt-in foreground lab with explicit phone or headset routing and Android's installed offline TTS. */
 class SherpaLabActivity : ComponentActivity() {
+    private val power get() = (application as VaniApplication).power
+    private var powerObserver: AutoCloseable? = null
+    private var waitingForMicrophone = false
     private val worker = Executors.newSingleThreadExecutor()
     private val router = InformationRouter()
     private val tools = AndroidToolCoordinator()
@@ -46,6 +50,8 @@ class SherpaLabActivity : ComponentActivity() {
     private var proposed by mutableStateOf<ActionOffer?>(null)
     private var responseJob: Job? = null
     private var answerWatchdog: Job? = null
+    private var answerStage by mutableStateOf<LocalAnswerStage?>(null)
+    private var lastAnswerProgress = 0L
     private var responseVersion = 0L
     private var history = emptyList<AnswerTurn>()
     private var searchQuery by mutableStateOf<String?>(null)
@@ -63,8 +69,12 @@ class SherpaLabActivity : ComponentActivity() {
     private var transcript by mutableStateOf("")
     private var answer by mutableStateOf("")
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) record()
-        else status = "Microphone permission is needed for a spoken calculation."
+        val requested = waitingForMicrophone
+        waitingForMicrophone = false
+        if (requested && power.enabled) {
+            if (it) record()
+            else status = "Microphone access is needed for voice questions."
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,53 +92,78 @@ class SherpaLabActivity : ComponentActivity() {
         )
         routeController = RouteController(routes, ::onRouteStateChanged)
         refreshHeadsets()
+        powerObserver = power.observe { enabled ->
+            if (!enabled) {
+                waitingForMicrophone = false
+                cancel()
+                operation = null
+                busy = false
+                routeController.stop()
+                transcript = ""
+                answer = ""
+                history = emptyList()
+                searchQuery = null
+                status = "Tap to ask a question through the selected microphone."
+            }
+        }
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
+            VaniTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Text("Headset assistant", style = MaterialTheme.typography.headlineLarge)
-                        Text(status)
-                        Text(
-                            when (val route = routeState) {
-                                is RouteState.Active -> "Headset: ${route.route.label}"
-                                is RouteState.Selecting -> "Connecting: ${route.route.label}"
-                                RouteState.PhoneFallbackRequired -> "Headset unavailable. Choose an input."
-                                RouteState.Idle -> "Input: phone microphone"
-                            },
-                        )
-                        headsets.forEach { headset ->
-                            Button(onClick = { selectHeadset(headset.id) }, enabled = !busy) {
-                                Text("Use ${headset.label}")
-                            }
+                    Column(Modifier.safeDrawingPadding().fillMaxSize()) {
+                        VaniHeader("Headset", "Choose a microphone and ask by voice", power)
+                        if (!power.enabled) {
+                            PausedVani(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                            return@Column
                         }
-                        if (routeState != RouteState.Idle) {
-                            Button(onClick = ::usePhone, enabled = !busy) {
-                                Text("Use phone microphone")
-                            }
-                        }
-                        Button(
-                            onClick = ::startOrCancel,
-                            enabled = busy || (routeState !is RouteState.Selecting &&
-                                routeState != RouteState.PhoneFallbackRequired),
+                        Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Text(if (busy) "Cancel" else "Ask by voice")
-                        }
-                        searchQuery?.let { query ->
-                            Button(onClick = {
-                                try {
-                                    startActivity(webSearchIntent(query))
-                                } catch (_: ActivityNotFoundException) {
-                                    status = "No browser available."
+                            if (status.isNotBlank()) Text(status)
+                            Text(
+                                when (val route = routeState) {
+                                    is RouteState.Active -> "Headset: ${route.route.label}"
+                                    is RouteState.Selecting -> "Connecting: ${route.route.label}"
+                                    RouteState.PhoneFallbackRequired -> "Headset unavailable. Choose an input."
+                                    RouteState.Idle -> "Input: phone microphone"
+                                },
+                            )
+                            headsets.forEach { headset ->
+                                Button(onClick = { selectHeadset(headset.id) }, enabled = !busy) {
+                                    Text("Use ${headset.label}")
                                 }
-                            }) { Text("Search in browser") }
+                            }
+                            if (routeState != RouteState.Idle) {
+                                Button(onClick = ::usePhone, enabled = !busy) {
+                                    Text("Use phone microphone")
+                                }
+                            }
+                            if (answerStage == null) Button(
+                                onClick = ::startOrCancel,
+                                enabled = busy || (routeState !is RouteState.Selecting &&
+                                    routeState != RouteState.PhoneFallbackRequired),
+                            ) {
+                                Text(if (busy) "Cancel" else "Ask by voice")
+                            }
+                            searchQuery?.let { query ->
+                                Button(onClick = {
+                                    try {
+                                        startActivity(webSearchIntent(query))
+                                    } catch (_: ActivityNotFoundException) {
+                                        status = "No browser available."
+                                    }
+                                }) { Text("Search in browser") }
+                            }
+                            if (transcript.isNotBlank()) Text(transcript)
+                            answerStage?.let { stage ->
+                                AnswerProgressPanel(stage, draft = answer, onStop = {
+                                    cancel(keepDraft = true)
+                                })
+                            }
+                            if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.bodyLarge)
+                            ToolReview(proposed, ::clearProposal, ::confirmTool, onPause = { power.setEnabled(false) })
                         }
-                        if (transcript.isNotBlank()) Text(transcript)
-                        if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.headlineMedium)
-                        ToolReview(proposed, ::clearProposal, ::confirmTool)
                     }
                 }
             }
@@ -140,6 +175,7 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     private fun selectHeadset(id: Int) {
+        if (!power.enabled) return
         cancel()
         routeController.selectHeadset(id)
         routeController.routeChanged(routes.currentRouteId)
@@ -165,17 +201,19 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     private fun startOrCancel() {
+        if (!power.enabled || waitingForMicrophone) return
         if (busy) {
             cancel()
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             record()
         } else {
+            waitingForMicrophone = true
             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
     private fun record() {
-        if (busy || routes.isInCall) return
+        if (!power.enabled || busy || routes.isInCall) return
         val route = routeState
         val inputId = when (route) {
             is RouteState.Active -> routes.headsetInputId(route.route.id)
@@ -269,19 +307,24 @@ class SherpaLabActivity : ComponentActivity() {
                 speech.enqueue(text)
         } else null
         busy = true
-        status = LocalAnswerStage.Waiting.label
+        status = ""
+        answerStage = LocalAnswerStage.Waiting
+        lastAnswerProgress = SystemClock.elapsedRealtime()
         responseJob = lifecycleScope.launch {
             try {
                 val result = app.questions.answer(model, question, history, onStage = { stage ->
                     withContext(Dispatchers.Main.immediate) {
-                        if (version == responseVersion) status = stage.label
+                        if (version == responseVersion && answerStage != stage) {
+                            answerStage = stage
+                            lastAnswerProgress = SystemClock.elapsedRealtime()
+                        }
                     }
                 }) { chunk ->
                     withContext(Dispatchers.Main.immediate) {
-                        if (version == responseVersion) {
-                            status = ""
+                        if (version == responseVersion && answer != chunk) {
                             answer = chunk
                             spokenReply?.update(chunk)
+                            lastAnswerProgress = SystemClock.elapsedRealtime()
                         }
                     }
                 }
@@ -321,21 +364,22 @@ class SherpaLabActivity : ComponentActivity() {
                 if (version == responseVersion) {
                     answerWatchdog?.cancel()
                     responseJob = null
+                    answerStage = null
                     busy = false
                 }
             }
         }
         answerWatchdog = lifecycleScope.launch {
-            delay(LOCAL_ANSWER_TIMEOUT_MS)
+            awaitLocalAnswerStall { lastAnswerProgress }
             if (version == responseVersion && busy) {
-                cancel()
-                status = "The local model timed out."
+                cancel(keepDraft = true, timedOut = true)
                 searchQuery = question
             }
         }
     }
 
     private fun present(result: String) {
+        if (!power.enabled) return
         answer = result
         if (routeState is RouteState.Active && routes.currentRouteId != (routeState as RouteState.Active).route.id) {
             routeController.routeLost()
@@ -357,6 +401,7 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     private fun confirmTool(offer: ActionOffer) {
+        if (!power.enabled) return clearProposal()
         val action = tools.confirm(offer, androidTools.unlocked)
         proposed = null
         if (action == null) {
@@ -383,7 +428,7 @@ class SherpaLabActivity : ComponentActivity() {
         }
     }
 
-    private fun cancel() {
+    private fun cancel(keepDraft: Boolean = false, timedOut: Boolean = false) {
         clearProposal()
         operation?.set(false)
         if (responseJob?.isActive == true) {
@@ -392,8 +437,17 @@ class SherpaLabActivity : ComponentActivity() {
             responseJob?.cancel()
             responseJob = null
             busy = false
-            answer = ""
-            status = "Canceled."
+            val wasAnswering = answerStage != null
+            val hasPartial = wasAnswering && keepDraft && answer.isNotBlank()
+            answerStage = null
+            if (!hasPartial) answer = ""
+            status = when {
+                timedOut && hasPartial -> "Answer timed out. Partial answer below. Ask by voice to retry."
+                timedOut -> "No answer yet. Ask by voice to retry or search in your browser."
+                hasPartial -> "Answer stopped. Partial answer below."
+                wasAnswering -> "Answer stopped. Ask by voice to try again."
+                else -> "Canceled."
+            }
         }
         speech.stop()
     }
@@ -405,6 +459,7 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        powerObserver?.close()
         main.removeCallbacks(routeTimeout)
         routes.close()
         speech.close()

@@ -27,7 +27,7 @@ The installed LiteRT-LM question and follow-up checks in step 10 passed on Decem
 
 ## Phase 3 · Prove the voice and model path on hardware
 
-Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. ADB listed no devices during this pass. The installed calculator test, actual Android provider tests, and 6 GB device benchmarks remain pending.
+The Galaxy M35 pilot passed typed answers, calculator, the classifier timer review, and master pause during foreground phone capture. Steps 12–15 still require acoustic tests with representative earbuds, along with the provider, latency, and stability checks. [Pilot release verification](research/pilot-release-verification.md)
 
 - [ ] **12** **Prove Bluetooth audio routing.** Install the debug app, verify the actual capture and playback endpoints, and test route changes, incoming calls, disconnects, and phone-mic fallback. The communication-device adapter and tested route state machine are available for integration with live audio capture.
 - [ ] **13** **Prove the spoken calculator flow and barge-in.** Run earbud mic → streaming recognition → calculator → synthesis → earbud playback. Interrupt a reply and record the audible stop and next-turn behavior.
@@ -41,7 +41,7 @@ Steps 12–15 require access to the 6 GB Galaxy M35 and representative earbuds. 
 - [ ] **18** **Implement language coverage and fallback.** Add detection, language override, offline voices or downloadable packs, and permitted online or text fallback. Certify end-to-end recognition, tool accuracy, and replies per advertised language.
 - [ ] **19** **Implement editable long-term memory.** Store notes and preferences in Room with provenance, retention, correction, and deletion. Room-backed notes now support edit, deletion, owner isolation, and 90-day expiry. JVM tests cover scope, expiry, and authenticated encryption. Android database and Keystore checks, preference learning, and memory retrieval into dialogue remain pending.
 - [ ] **20** **Implement consent-based speaker profiles.** Add enrollment, Unknown handling, attribution correction, and deletion. Measure false and missed matches through real earbuds. The optional sherpa embedding adapter and fake-vector matcher support Unknown and ambiguous-match rejection. Enrollment, consented storage and deletion, calibrated thresholds, and earbud measurements remain pending. Attribution is separate from permissions.
-- [ ] **21** **Complete production UX and accessibility.** Test onboarding, session indicators, text input, readable results, confirmation, and denied-permission recovery. Verify keyboard, screen reader, and microphone-off controls.
+- [ ] **21** **Complete production UX and accessibility.** Test onboarding, session indicators, text input, readable results, confirmation, and denied-permission recovery. Verify keyboard, screen reader, and microphone-off controls. The chat, headset and tools screens now share a persistent pause switch and Quick Settings tile. Their M35 checks passed; accessibility testing remains open.
 - [ ] **22** **Harden privacy, security, and operations.** Verify encryption, sensitive log redaction, replay and prompt-injection handling, secrets management, and model download integrity and rollback where applicable. Record evidence for the PRD blocking cases.
 
 ## Phase 5 · Pilot and release review

@@ -1,20 +1,29 @@
 package com.vani.assistant
 
 import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -30,11 +39,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -44,13 +56,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
+    private val power get() = (application as VaniApplication).power
+    private var powerObserver: AutoCloseable? = null
+    private var waitingForMicrophone = false
+    private var waitingForModel = false
     private val router = InformationRouter()
     private val tools = AndroidToolCoordinator()
     private val androidTools by lazy { AndroidActionExecutor(this) }
@@ -63,6 +78,7 @@ class MainActivity : ComponentActivity() {
     private var listening by mutableStateOf(false)
     private var busy by mutableStateOf(false)
     private var progress by mutableStateOf<Int?>(null)
+    private var submittedQuestion by mutableStateOf("")
     private var input by mutableStateOf("")
     private var status by mutableStateOf("")
     private var answer by mutableStateOf("")
@@ -71,15 +87,23 @@ class MainActivity : ComponentActivity() {
     private var pendingQuestion: String? = null
     private var task: Job? = null
     private var answerWatchdog: Job? = null
+    private var answerStage by mutableStateOf<LocalAnswerStage?>(null)
+    private var lastAnswerProgress = 0L
     private var workId = 0L
     private var history = emptyList<AnswerTurn>()
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startVoiceInput()
-        else status = getString(R.string.microphone_denied)
+        val requested = waitingForMicrophone
+        waitingForMicrophone = false
+        if (requested && power.enabled) {
+            if (granted) startVoiceInput()
+            else status = getString(R.string.microphone_denied)
+        }
     }
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) installModel { progressCallback -> models.importGemma(uri, progressCallback) }
+        val requested = waitingForModel
+        waitingForModel = false
+        if (requested && uri != null) installModel { progressCallback -> models.importGemma(uri, progressCallback) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,12 +114,21 @@ class MainActivity : ComponentActivity() {
         models = vani.modelFiles
         engine = vani.questions
         installed = models.installed()
+        powerObserver = power.observe { enabled ->
+            if (!enabled) {
+                waitingForMicrophone = false
+                waitingForModel = false
+                stopActiveWork()
+            } else {
+                installed = models.installed()
+            }
+        }
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
+            VaniTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     QuestionScreen()
-                    ToolReview(proposed, ::clearProposal, ::confirmTool)
+                    ToolReview(proposed, ::clearProposal, ::confirmTool, onPause = { power.setEnabled(false) })
                 }
             }
         }
@@ -103,77 +136,203 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun QuestionScreen() {
-        val canAsk = !busy && !listening && input.isNotBlank()
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
-                    .verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(getString(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it.take(1_000); clearProposal() },
-                    label = { Text("Ask Vani") },
-                    placeholder = { Text("How do solar panels work?") },
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (canAsk) ask() }),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { ask() }, enabled = canAsk) { Text("Ask") }
-                    Button(onClick = ::toggleVoiceInput, enabled = !busy) {
-                        Text(if (listening) "Stop listening" else "Speak")
+        val canAsk = power.enabled && !busy && !listening && input.isNotBlank()
+        val focus = LocalFocusManager.current
+        val submit = { focus.clearFocus(); ask() }
+        var showSetup by rememberSaveable { mutableStateOf(false) }
+        val scroll = rememberScrollState()
+        LaunchedEffect(submittedQuestion, showSetup) { scroll.scrollTo(0) }
+        LaunchedEffect(power.enabled) { if (!power.enabled) focus.clearFocus() }
+
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                VaniHeader(getString(R.string.app_name), installed?.label ?: "Offline setup available", power)
+                if (!power.enabled) {
+                    PausedVani(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                    return@Column
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { focus.clearFocus(); showSetup = !showSetup }) {
+                        Text(if (showSetup) "Back to chat" else "Setup & tools")
                     }
-                    if (busy) TextButton(onClick = ::cancelWork) { Text("Cancel") }
+                    if (!showSetup && BuildConfig.SHERPA_LAB) {
+                        TextButton(onClick = ::openHeadset, enabled = !busy && !listening) { Text("Headset") }
+                    }
                 }
-                if (status.isNotBlank()) {
-                    Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-                progress?.let { percent ->
-                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
-                }
-                if (answer.isNotBlank()) {
-                    if (answerSource.isNotBlank()) Text(answerSource, style = MaterialTheme.typography.labelMedium)
-                    Text(answer, modifier = Modifier.testTag("local-answer"), style = MaterialTheme.typography.bodyLarge)
-                    if (!busy) TextButton(onClick = { speak(answer) }) { Text("Read aloud") }
-                }
-                searchQuery?.let { query ->
-                    Button(onClick = { openSearch(query) }, enabled = !busy) { Text("Search in browser") }
-                }
-                if (!busy && !listening) {
-                    Text(installed?.let { "Offline model · ${it.label}" } ?: "Set up offline answers")
-                    if (!models.isInstalled(LocalModel.GEMMA_4)) {
-                        Button(onClick = {
-                            installModel(verifyReplacement = true) { callback -> models.download(LocalModel.GEMMA_4, callback) }
-                        }) {
-                            Text("Download Gemma 4 E2B (2.59 GB)")
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (status.isNotBlank()) {
+                        Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                    progress?.let { percent ->
+                        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                        Text("$percent% complete", style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (busy && answerStage == null) TextButton(onClick = { cancelWork() }) { Text("Cancel") }
+                    if (showSetup) {
+                        OfflineSetup()
+                    } else {
+                        if (submittedQuestion.isBlank()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(24.dp),
+                            ) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Ask or speak", style = MaterialTheme.typography.headlineLarge)
+                                    Text("Get an offline answer or review an action before Vani opens an Android tool.")
+                                }
+                            }
+                            StarterPrompt("What is 18% of 740?", submit)
+                            StarterPrompt("Give me ten minutes", submit)
+                            StarterPrompt("How do solar panels work?", submit)
+                        } else {
+                            Surface(
+                                modifier = Modifier.align(Alignment.End).widthIn(max = 420.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(submittedQuestion, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
-                    } else if (installed != LocalModel.GEMMA_4) {
-                        Button(onClick = { installModel(verifyReplacement = true) }) { Text("Verify Gemma 4 and switch") }
+                        answerStage?.let { stage ->
+                            AnswerProgressPanel(stage, draft = answer, onStop = { cancelWork() })
+                        }
+                        if (answer.isNotBlank()) AnswerCard()
+                        searchQuery?.let { query ->
+                            if (!busy) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }
+                        }
+                        if (pendingQuestion != null && installed == null && !busy) {
+                            Button(onClick = { showSetup = true }) { Text("Set up offline answers") }
+                        }
+                        if (submittedQuestion.isNotBlank() && !busy && !listening) {
+                            TextButton(onClick = ::newConversation) { Text("New conversation") }
+                        }
                     }
-                    if (installed == null) {
-                        TextButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) { Text("Import Gemma 3 1B model") }
-                        TextButton(onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
-                    }
                 }
-                if (history.isNotEmpty() && !busy && !listening) {
-                    TextButton(onClick = ::newConversation) { Text("New conversation") }
-                }
-                TextButton(onClick = { startActivity(Intent(this@MainActivity, LocalToolsActivity::class.java)) }) {
-                    Text("Android tools")
-                }
-                if (BuildConfig.SHERPA_LAB) {
-                    TextButton(onClick = { startActivity(Intent().setClassName(this@MainActivity, "$packageName.SherpaLabActivity")) }) {
-                        Text("Headset test lab")
+                if (!showSetup) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = input,
+                                readOnly = busy || listening,
+                                onValueChange = { input = it.take(1_000); clearProposal() },
+                                label = { Text("Ask Vani") },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                maxLines = 3,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(onSend = { if (canAsk) submit() }),
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(onClick = {
+                                    focus.clearFocus()
+                                    toggleVoiceInput()
+                                }, enabled = !busy) { Text(if (listening) "Stop listening" else "Speak") }
+                                Button(onClick = submit, enabled = canAsk) { Text("Ask") }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
+    @Composable
+    private fun StarterPrompt(prompt: String, submit: () -> Unit) {
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            TextButton(enabled = !busy && !listening, onClick = {
+                input = prompt
+                submit()
+            }) { Text(prompt) }
+        }
+    }
+
+    @Composable
+    private fun AnswerCard() {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (answerSource.isNotBlank()) {
+                    Text(answerSource, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                Text(answer, modifier = Modifier.testTag("local-answer"), style = MaterialTheme.typography.bodyLarge)
+                if (!busy) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { speak(answer) }) { Text("Read aloud") }
+                        TextButton(onClick = {
+                            getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newPlainText("Vani answer", answer))
+                            if (android.os.Build.VERSION.SDK_INT < 33) status = "Answer copied."
+                        }) { Text("Copy") }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun OfflineSetup() {
+        Text("Offline answers", style = MaterialTheme.typography.headlineSmall)
+        Text(installed?.let { "${it.label} is ready on this device." } ?: "Download or import a model to answer offline.")
+        val canManage = !busy && !listening
+        if (!models.isInstalled(LocalModel.GEMMA_4)) {
+            Button(enabled = canManage, onClick = {
+                installModel(verifyReplacement = true) { callback -> models.download(LocalModel.GEMMA_4, callback) }
+            }) { Text("Download Gemma 4 E2B (2.59 GB)") }
+        } else if (installed != LocalModel.GEMMA_4) {
+            Button(enabled = canManage, onClick = { installModel(verifyReplacement = true) }) {
+                Text("Verify Gemma 4 and switch")
+            }
+        }
+        if (installed == null) {
+            TextButton(enabled = canManage, onClick = {
+                waitingForModel = true
+                modelPicker.launch(arrayOf("*/*"))
+            }) {
+                Text("Import Gemma 3 1B model")
+            }
+            TextButton(enabled = canManage, onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
+        }
+        Text("Device tools", style = MaterialTheme.typography.headlineSmall)
+        TextButton(enabled = canManage, onClick = {
+            startActivity(Intent(this@MainActivity, LocalToolsActivity::class.java))
+        }) { Text("Android tools") }
+        if (BuildConfig.SHERPA_LAB) {
+            TextButton(enabled = canManage, onClick = ::openHeadset) { Text("Headset test lab") }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            TextButton(enabled = canManage, onClick = ::requestPowerTile) { Text("Add Quick Settings control") }
+        }
+    }
+
+    private fun openHeadset() {
+        if (!power.enabled || busy || listening) return
+        startActivity(Intent().setClassName(this, "$packageName.SherpaLabActivity"))
+    }
+
+    private fun requestPowerTile() {
+        if (Build.VERSION.SDK_INT < 33 || !power.enabled) return
+        getSystemService(StatusBarManager::class.java)?.requestAddTileService(
+            ComponentName(this, VaniTileService::class.java),
+            getString(R.string.app_name),
+            Icon.createWithResource(this, R.drawable.ic_vani_power),
+            mainExecutor,
+        ) { }
+    }
+
     private fun ask(readAloud: Boolean = false) {
-        if (busy || listening || input.isBlank()) return
+        if (!power.enabled || busy || listening || input.isBlank()) return
+        submittedQuestion = input.trim()
         clearProposal()
         speech.stop()
         status = ""
@@ -206,19 +365,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun generate(model: LocalModel, question: String, readAloud: Boolean) {
-        status = LocalAnswerStage.Waiting.label
+        status = ""
+        answerStage = LocalAnswerStage.Waiting
+        lastAnswerProgress = SystemClock.elapsedRealtime()
         searchQuery = question
         answerSource = model.label + " · On device"
         launchWork("Could not run this model on the phone.") { id ->
             val result = engine.answer(model, question, history, onStage = { stage ->
                 withContext(Dispatchers.Main.immediate) {
-                    if (id == workId) status = stage.label
+                    if (id == workId && answerStage != stage) {
+                        answerStage = stage
+                        lastAnswerProgress = SystemClock.elapsedRealtime()
+                    }
                 }
             }) { draft ->
                 withContext(Dispatchers.Main.immediate) {
-                    if (id == workId) {
-                        status = ""
+                    if (id == workId && answer != draft) {
                         answer = draft
+                        lastAnswerProgress = SystemClock.elapsedRealtime()
                     }
                 }
             }
@@ -238,10 +402,9 @@ class MainActivity : ComponentActivity() {
         }
         val id = workId
         answerWatchdog = lifecycleScope.launch {
-            delay(LOCAL_ANSWER_TIMEOUT_MS)
+            awaitLocalAnswerStall { lastAnswerProgress }
             if (id == workId && busy) {
-                cancelWork()
-                status = "The local model timed out. Try again or search in the browser."
+                cancelWork(timedOut = true)
             }
         }
     }
@@ -260,6 +423,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirmTool(offer: ActionOffer) {
+        if (!power.enabled) return clearProposal()
         val action = tools.confirm(offer, androidTools.unlocked)
         proposed = null
         if (action == null) {
@@ -273,7 +437,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installModel(verifyReplacement: Boolean = false, action: (suspend ((Int) -> Unit) -> Unit)? = null) {
-        if (busy) return
+        if (!power.enabled || busy) return
         status = "Installing the offline model."
         progress = if (action != null) 0 else null
         launchWork("Could not install the model. Check the file or connection and try again.") { id ->
@@ -303,6 +467,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchWork(failureMessage: String, action: suspend (Long) -> Unit) {
+        if (!power.enabled) return
         val id = ++workId
         busy = true
         task = lifecycleScope.launch {
@@ -321,24 +486,36 @@ class MainActivity : ComponentActivity() {
                 if (id == workId) answerWatchdog?.cancel()
                 if (id == workId) {
                     busy = false
+                    answerStage = null
                     progress = null
                 }
             }
         }
     }
 
-    private fun cancelWork() {
+    private fun cancelWork(timedOut: Boolean = false, keepDraft: Boolean = true) {
         if (!busy) return
+        val wasAnswering = answerStage != null
+        val hasPartial = wasAnswering && keepDraft && answer.isNotBlank()
         workId++
         answerWatchdog?.cancel()
         task?.cancel()
         busy = false
         progress = null
-        answer = ""
-        status = "Canceled."
+        answerStage = null
+        if (!hasPartial) answer = ""
+        status = when {
+            timedOut && hasPartial -> "Answer timed out. Partial answer below. Tap Ask to retry."
+            timedOut -> "No answer yet. Tap Ask to retry or search in your browser."
+            hasPartial -> "Answer stopped. Partial answer below."
+            wasAnswering -> "Answer stopped. Tap Ask to try again."
+            else -> "Canceled."
+        }
     }
 
     private fun newConversation() {
+        clearProposal()
+        submittedQuestion = ""
         speech.stop()
         history = emptyList()
         input = ""
@@ -350,17 +527,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleVoiceInput() {
+        if (!power.enabled || busy || waitingForMicrophone) return
         if (listening) {
             recognizer.stop()
             listening = false
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startVoiceInput()
         } else {
+            waitingForMicrophone = true
             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
     private fun startVoiceInput() {
+        if (!power.enabled || busy || listening) return
         speech.stop()
         status = ""
         listening = recognizer.listen(
@@ -378,7 +558,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun speak(text: String) {
-        if (!speech.speak(text)) status = getString(R.string.offline_voice_unavailable)
+        if (power.enabled && !speech.speak(text)) status = getString(R.string.offline_voice_unavailable)
     }
 
     private fun openGemmaPage() {
@@ -393,6 +573,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSearch(query: String) {
+        if (!power.enabled) return
         try {
             startActivity(webSearchIntent(query))
         } catch (_: ActivityNotFoundException) {
@@ -400,16 +581,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() {
+    private fun stopActiveWork() {
         clearProposal()
         recognizer.stop()
         speech.stop()
         listening = false
-        cancelWork()
+        cancelWork(keepDraft = false)
+    }
+
+    override fun onStop() {
+        stopActiveWork()
         super.onStop()
     }
 
     override fun onDestroy() {
+        powerObserver?.close()
         speech.close()
         super.onDestroy()
     }

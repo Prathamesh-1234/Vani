@@ -10,7 +10,7 @@ The design follows the bounded-decision contract described by [TypeSafe System O
 
 The JVM fixtures cover paraphrases, canonical tool arguments, missing and ambiguous values, locked confirmation, negation, and compound commands. The M35 instrumentation suite checks that an ordinary ten-minute request reaches the confirmation dialog, cancels without executing, and produces no generated reply. It also compares the 12 fixed typed fixtures with the previous router. The timing test repeats those fixtures 1,200 times after warmup and logs the p50 and p95 for the entire text router. These figures exclude speech recognition and audio playback, and the synthetic fixtures do not estimate the share of requests routed in a pilot.
 
-A laptop JDK 17 run of the built Kotlin router agreed with all 12 fixed cases. Six supported paraphrases bypassed Gemma and six out-of-scope requests followed the existing path. Over 1,200 warmed iterations, text routing took 0.124 ms at p50 and 0.272 ms at p95. The phone benchmark and earbud response timing are pending.
+A laptop JDK 17 run of the built Kotlin router agreed with all 12 fixed cases. Six supported paraphrases bypassed Gemma and six out-of-scope requests followed the existing path. Over 1,200 warmed iterations, text routing took 0.124 ms at p50 and 0.272 ms at p95. The M35 repeated the 12-case suite with the same six bypasses. The warmed M35 text-router p50 was 0.568 ms and p95 was 0.946 ms over 1,200 runs. Its timer review and cancellation passed in Compose instrumentation. Earbud response timing is pending.
 
 For the device command, install the debug APK and Android test APK:
 

@@ -14,7 +14,9 @@ import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.tool
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,6 +51,7 @@ class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles
                 Log.i("VaniInference", "model=$model loading")
             }
             val ready = load(model)
+            ensureActive()
             val capabilities = if (model == LocalModel.GEMMA) emptyList() else androidToolsFor(prompt)
             onStage(LocalAnswerStage.Generating)
             Log.i("VaniInference", "model=$model ready_ms=${SystemClock.elapsedRealtime() - start} tools=${capabilities.size}")
@@ -70,16 +73,22 @@ class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles
                 val answer = StringBuilder()
                 val sendStart = SystemClock.elapsedRealtime()
                 val requests = linkedSetOf<ModelToolCall>()
-                session.sendMessageAsync(prompt.take(1_000)).collect { message ->
-                    message.toolCalls.take(2).forEach { requests.add(ModelToolCall(it.name, it.arguments)) }
-                    if (requests.isEmpty()) {
-                        val text = message.contents.toString()
-                        if (answer.isEmpty() && text.isNotEmpty()) {
-                            Log.i("VaniInference", "model=$model first_text_ms=${SystemClock.elapsedRealtime() - sendStart}")
+                try {
+                    ensureActive()
+                    session.sendMessageAsync(prompt.take(1_000)).collect { message ->
+                        message.toolCalls.take(2).forEach { requests.add(ModelToolCall(it.name, it.arguments)) }
+                        if (requests.isEmpty()) {
+                            val text = message.contents.toString()
+                            if (answer.isEmpty() && text.isNotEmpty()) {
+                                Log.i("VaniInference", "model=$model first_text_ms=${SystemClock.elapsedRealtime() - sendStart}")
+                            }
+                            answer.append(text)
+                            if (text.isNotEmpty()) onText(answer.toString())
                         }
-                        answer.append(text)
-                        if (text.isNotEmpty()) onText(answer.toString())
                     }
+                } catch (cancellation: CancellationException) {
+                    runCatching { session.cancelProcess() }
+                    throw cancellation
                 }
                 ModelReply(answer.toString().trim(), requests.toList())
             }
