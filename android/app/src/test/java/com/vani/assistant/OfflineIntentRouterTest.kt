@@ -45,6 +45,6 @@ class OfflineIntentRouterTest {
             "How do solar panels work?", "पाँच मिनट का टाइमर लगाओ",
         )
         fixtures.forEach { input -> assertEquals(input, InformationRequest.Explain(input), router.route(input)) }
-        assertEquals(InformationRequest.Live("weather forecast for Pune"), router.route("weather forecast for Pune"))
+        assertEquals(InformationRequest.Weather("Pune"), router.route("weather forecast for Pune"))
     }
 }

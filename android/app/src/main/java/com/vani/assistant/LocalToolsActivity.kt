@@ -317,8 +317,7 @@ class LocalToolsActivity : ComponentActivity() {
     private fun openDirections() {
         val place = LocalToolsPolicy.destination(destination)
         if (place == null) message = "Enter a destination."
-        else launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/").buildUpon()
-            .appendQueryParameter("api", "1").appendQueryParameter("destination", place).build()))
+        else openApprovedApp(ConnectedApp.Maps, mapsDirectionsUrl(place))?.let { message = it }
     }
 
     private fun isUnlocked(): Boolean {

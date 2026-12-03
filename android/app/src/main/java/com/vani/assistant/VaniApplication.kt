@@ -1,8 +1,6 @@
 package com.vani.assistant
 
 import android.app.Application
-import android.content.Intent
-import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -15,6 +13,8 @@ class VaniApplication : Application() {
         }
     }
 
+    internal val connectedApps by lazy { ConnectedApps(this) }
+
     val modelFiles by lazy { LocalModelFiles(this) }
     private val modelEngine = lazy { LiteRtQuestionEngine(this, modelFiles) }
     val questions: LiteRtQuestionEngine by modelEngine
@@ -26,8 +26,3 @@ class VaniApplication : Application() {
         super.onLowMemory()
     }
 }
-
-internal fun webSearchIntent(query: String) = Intent(
-    Intent.ACTION_VIEW,
-    Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q", query).build(),
-)

@@ -92,7 +92,7 @@ class OfflineQuestionDeviceTest {
 
     @Test
     fun currentInformationOffersBrowserWithoutLeavingApp() {
-        app.onNode(hasSetTextAction()).performTextReplacement("weather forecast for Pune")
+        app.onNode(hasSetTextAction()).performTextReplacement("latest news for Pune")
         app.onNode(hasText("Ask") and hasClickAction()).performClick()
         app.onNodeWithText("This question needs current sources.").assertExists()
         app.onNodeWithText("Search in browser").assertExists()

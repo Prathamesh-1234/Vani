@@ -24,7 +24,7 @@ class InformationRouterTest {
     fun separatesGeneralQuestionsFromExplicitLiveRequests() {
         assertEquals(InformationRequest.Explain("How do solar panels work?"), router.route("How do solar panels work?"))
         assertEquals(InformationRequest.Live("Delhi metro hours"), router.route("Look up Delhi metro hours"))
-        assertTrue(router.route("Show me the weather forecast") is InformationRequest.Live)
+        assertTrue(router.route("Latest news for Pune") is InformationRequest.Live)
     }
 
     @Test

@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var powerObserver: AutoCloseable? = null
     private var waitingForMicrophone = false
     private var waitingForModel = false
+    private val connected by lazy { ConnectedSession(this) }
+    private val connectedApps get() = (application as VaniApplication).connectedApps
     private val router = InformationRouter()
     private val tools = AndroidToolCoordinator()
     private val androidTools by lazy { AndroidActionExecutor(this) }
@@ -188,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             }
                             StarterPrompt("What is 18% of 740?", submit)
                             StarterPrompt("Give me ten minutes", submit)
+                            StarterPrompt("Weather in Pune", submit)
                             StarterPrompt("How do solar panels work?", submit)
                         } else {
                             Surface(
@@ -202,8 +205,9 @@ class MainActivity : ComponentActivity() {
                             AnswerProgressPanel(stage, draft = answer, onStop = { cancelWork() })
                         }
                         if (answer.isNotBlank()) AnswerCard()
+                        ConnectedPanel(connected, connectedApps, ::speak)
                         searchQuery?.let { query ->
-                            if (!busy) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }
+                            if (!busy && connectedApps.isAllowed(ConnectedApp.Browser)) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }
                         }
                         if (pendingQuestion != null && installed == null && !busy) {
                             Button(onClick = { showSetup = true }) { Text("Set up offline answers") }
@@ -303,6 +307,7 @@ class MainActivity : ComponentActivity() {
             }
             TextButton(enabled = canManage, onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
         }
+        ConnectedAppSettings(connectedApps, canManage)
         Text("Device tools", style = MaterialTheme.typography.headlineSmall)
         TextButton(enabled = canManage, onClick = {
             startActivity(Intent(this@MainActivity, LocalToolsActivity::class.java))
@@ -333,6 +338,7 @@ class MainActivity : ComponentActivity() {
     private fun ask(readAloud: Boolean = false) {
         if (!power.enabled || busy || listening || input.isBlank()) return
         submittedQuestion = input.trim()
+        connected.clear()
         clearProposal()
         speech.stop()
         status = ""
@@ -346,6 +352,7 @@ class MainActivity : ComponentActivity() {
                 answerSource = "Local tool"
                 if (readAloud) speak(answer)
             }
+            is InformationRequest.Weather, is InformationRequest.OpenApp -> connected.show(route)
             is InformationRequest.Live -> {
                 status = "This question needs current sources."
                 searchQuery = route.query
@@ -514,6 +521,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun newConversation() {
+        connected.clear()
         clearProposal()
         submittedQuestion = ""
         speech.stop()
@@ -566,7 +574,7 @@ class MainActivity : ComponentActivity() {
             "https://huggingface.co/litert-community/Gemma3-1B-IT/blob/main/gemma3-1b-it-int4.litertlm",
         )
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, page))
+            openApprovedApp(ConnectedApp.Browser, page.toString())?.let { status = it }
         } catch (_: ActivityNotFoundException) {
             status = "No browser available."
         }
@@ -574,14 +582,11 @@ class MainActivity : ComponentActivity() {
 
     private fun openSearch(query: String) {
         if (!power.enabled) return
-        try {
-            startActivity(webSearchIntent(query))
-        } catch (_: ActivityNotFoundException) {
-            status = "No browser available."
-        }
+        openApprovedApp(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, query)))?.let { status = it }
     }
 
     private fun stopActiveWork() {
+        connected.clear()
         clearProposal()
         recognizer.stop()
         speech.stop()

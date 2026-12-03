@@ -24,6 +24,10 @@ internal class AndroidActionExecutor(private val activity: ComponentActivity) {
             withContext(Dispatchers.IO) { MemoryRepository.create(activity).save(action.text) }
             return "Note saved on this phone."
         }
+        if (action is AndroidAction.Directions) {
+            return activity.openApprovedApp(ConnectedApp.Maps, mapsDirectionsUrl(action.destination))
+                ?: "Opened Maps directions."
+        }
         val intent = when (action) {
             AndroidAction.CalendarToday -> localTools("calendar")
             AndroidAction.PickContact -> localTools("contact")
@@ -35,8 +39,7 @@ internal class AndroidActionExecutor(private val activity: ComponentActivity) {
             is AndroidAction.Dial -> Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null))
             is AndroidAction.Sms -> Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", action.number, null))
                 .putExtra("sms_body", action.text)
-            is AndroidAction.Directions -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/")
-                .buildUpon().appendQueryParameter("api", "1").appendQueryParameter("destination", action.destination).build())
+            is AndroidAction.Directions -> error("Directions use the approved app handoff.")
             is AndroidAction.Timer -> Intent(AlarmClock.ACTION_SET_TIMER)
                 .putExtra(AlarmClock.EXTRA_LENGTH, action.seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             is AndroidAction.Alarm -> Intent(AlarmClock.ACTION_SET_ALARM)

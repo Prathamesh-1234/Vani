@@ -44,6 +44,8 @@ class SherpaLabActivity : ComponentActivity() {
     private var powerObserver: AutoCloseable? = null
     private var waitingForMicrophone = false
     private val worker = Executors.newSingleThreadExecutor()
+    private val connected by lazy { ConnectedSession(this) }
+    private val connectedApps get() = (application as VaniApplication).connectedApps
     private val router = InformationRouter()
     private val tools = AndroidToolCoordinator()
     private val androidTools by lazy { AndroidActionExecutor(this) }
@@ -146,13 +148,11 @@ class SherpaLabActivity : ComponentActivity() {
                             ) {
                                 Text(if (busy) "Cancel" else "Ask by voice")
                             }
-                            searchQuery?.let { query ->
+                            ConnectedPanel(connected, connectedApps, ::present)
+                            searchQuery?.takeIf { connectedApps.isAllowed(ConnectedApp.Browser) }?.let { query ->
                                 Button(onClick = {
-                                    try {
-                                        startActivity(webSearchIntent(query))
-                                    } catch (_: ActivityNotFoundException) {
-                                        status = "No browser available."
-                                    }
+                                    openApprovedApp(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, query)))
+                                        ?.let { status = it }
                                 }) { Text("Search in browser") }
                             }
                             if (transcript.isNotBlank()) Text(transcript)
@@ -225,6 +225,7 @@ class SherpaLabActivity : ComponentActivity() {
             status = "The selected microphone is unavailable."
             return
         }
+        connected.clear()
         speech.stop()
         transcript = ""
         searchQuery = null
@@ -283,6 +284,7 @@ class SherpaLabActivity : ComponentActivity() {
         transcript = result.text
         when (val request = router.route(result.text)) {
             is InformationRequest.Direct -> present(request.text)
+            is InformationRequest.Weather, is InformationRequest.OpenApp -> connected.show(request)
             is InformationRequest.Live -> {
                 status = "This question needs current sources."
                 searchQuery = request.query
@@ -429,6 +431,7 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     private fun cancel(keepDraft: Boolean = false, timedOut: Boolean = false) {
+        connected.clear()
         clearProposal()
         operation?.set(false)
         if (responseJob?.isActive == true) {

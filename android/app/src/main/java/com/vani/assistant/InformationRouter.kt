@@ -9,6 +9,8 @@ import java.util.Locale
 sealed interface InformationRequest {
     data class Direct(val text: String) : InformationRequest
     data class Explain(val question: String) : InformationRequest
+    data class Weather(val city: String) : InformationRequest
+    data class OpenApp(val handoff: AppHandoff) : InformationRequest
     data class Live(val query: String) : InformationRequest
     data class UseAndroid(val call: ModelToolCall) : InformationRequest
 }
@@ -39,6 +41,7 @@ class InformationRouter(
                 return InformationRequest.Direct(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).format(now))
         }
         explicitAndroidCall(question)?.let { return InformationRequest.UseAndroid(it) }
+        connectedRequest(question)?.let { return it }
         if (liveRequest.containsMatchIn(question)) {
             val query = question.replace(Regex("^(?:search(?: the web)? for|look up|find online)\\s+", RegexOption.IGNORE_CASE), "")
             return InformationRequest.Live(query)
