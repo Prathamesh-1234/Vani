@@ -24,7 +24,6 @@ enum class LocalModel(val label: String, val bytes: Long, val sha256: String, va
         "Qwen 2.5 1.5B",
         1_597_922_856L,
         "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e",
-        "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm",
     ),
     GEMMA(
         "Gemma 3 1B",
@@ -38,17 +37,24 @@ class LocalModelFiles(context: Context) {
     private val directory = File(app.noBackupFilesDir, "models")
     private val preferences = app.getSharedPreferences("offline_model", Context.MODE_PRIVATE)
 
-    fun installed(): LocalModel? {
-        val preferred = preferences.getString("selected", null)
-        return LocalModel.entries.firstOrNull { it.name == preferred && isInstalled(it) }
-            ?: LocalModel.entries.firstOrNull(::isInstalled)
-    }
+    // During a replacement, use the previous model until Gemma passes the local check.
+    fun installed(): LocalModel? = listOf(LocalModel.QWEN, LocalModel.GEMMA).firstOrNull(::isInstalled)
+        ?: LocalModel.GEMMA_4.takeIf { isInstalled(it) && preferences.getBoolean("gemma4_verified", false) }
 
     fun isInstalled(model: LocalModel): Boolean = file(model).length() == model.bytes
 
-    fun select(model: LocalModel) {
-        check(isInstalled(model))
-        preferences.edit().putString("selected", model.name).apply()
+    suspend fun removePreviousModels() = withContext(Dispatchers.IO) {
+        check(isInstalled(LocalModel.GEMMA_4))
+        check(preferences.edit().putBoolean("gemma4_verified", true).commit())
+        for (model in listOf(LocalModel.QWEN, LocalModel.GEMMA)) {
+            val previous = file(model)
+            Files.deleteIfExists(previous.toPath())
+            for (folder in listOf(directory, app.cacheDir)) {
+                folder.listFiles { _, name ->
+                    name.startsWith("${previous.name}_") && name.endsWith(".xnnpack_cache")
+                }?.forEach { it.delete() }
+            }
+        }
     }
 
     fun file(model: LocalModel): File = File(directory, "${model.name.lowercase()}.litertlm")

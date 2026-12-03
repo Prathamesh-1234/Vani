@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
     private val router = InformationRouter()
@@ -144,23 +145,14 @@ class MainActivity : ComponentActivity() {
                     Text(installed?.let { "Offline model · ${it.label}" } ?: "Set up offline answers")
                     if (!models.isInstalled(LocalModel.GEMMA_4)) {
                         Button(onClick = {
-                            installModel(LocalModel.GEMMA_4) { callback -> models.download(LocalModel.GEMMA_4, callback) }
+                            installModel(verifyReplacement = true) { callback -> models.download(LocalModel.GEMMA_4, callback) }
                         }) {
                             Text("Download Gemma 4 E2B (2.59 GB)")
                         }
-                    }
-                    val alternate = if (installed == LocalModel.GEMMA_4) LocalModel.QWEN else LocalModel.GEMMA_4
-                    if (alternate != installed && models.isInstalled(alternate)) {
-                        TextButton(onClick = {
-                            models.select(alternate)
-                            installed = alternate
-                            newConversation()
-                        }) { Text("Use ${alternate.label}") }
+                    } else if (installed != LocalModel.GEMMA_4) {
+                        Button(onClick = { installModel(verifyReplacement = true) }) { Text("Verify Gemma 4 and switch") }
                     }
                     if (installed == null) {
-                        TextButton(onClick = { installModel { callback -> models.download(LocalModel.QWEN, callback) } }) {
-                            Text("Download Qwen 2.5 (1.6 GB)")
-                        }
                         TextButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) { Text("Import Gemma 3 1B model") }
                         TextButton(onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
                     }
@@ -280,16 +272,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun installModel(activate: LocalModel? = null, action: suspend ((Int) -> Unit) -> Unit) {
+    private fun installModel(verifyReplacement: Boolean = false, action: (suspend ((Int) -> Unit) -> Unit)? = null) {
         if (busy) return
         status = "Installing the offline model."
-        progress = 0
+        progress = if (action != null) 0 else null
         launchWork("Could not install the model. Check the file or connection and try again.") { id ->
-            action { percent ->
+            action?.invoke { percent ->
                 runOnUiThread { if (id == workId && busy) progress = percent }
             }
+            if (verifyReplacement) {
+                progress = null
+                status = "Checking that Gemma 4 can answer on this phone."
+                val trial = withTimeoutOrNull(LOCAL_ANSWER_TIMEOUT_MS) {
+                    engine.answer(LocalModel.GEMMA_4, "What is the capital of Japan? Reply with only the city name.", emptyList()) {}
+                }
+                if (trial?.text?.trim()?.trimEnd('.')?.equals("Tokyo", ignoreCase = true) != true || trial.calls.isNotEmpty()) {
+                    status = "Gemma 4 did not pass the answer check. Try again from Offline model."
+                    return@launchWork
+                }
+                models.removePreviousModels()
+            }
             if (id == workId) {
-                activate?.let(models::select)
                 val previous = installed
                 installed = models.installed()
                 if (previous != installed) history = emptyList()
