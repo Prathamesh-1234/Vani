@@ -139,7 +139,7 @@ class SherpaLabActivity : ComponentActivity() {
                                     if (busy) "Cancel" else "Ask by voice",
                                 )
                             }
-                            VaniCard {
+                            VaniSection {
                                 VaniSectionTitle("Microphone")
                                 Text(when (val route = routeState) {
                                     is RouteState.Active -> "Headset: ${route.route.label}"
@@ -170,7 +170,7 @@ class SherpaLabActivity : ComponentActivity() {
                                         ?.let { status = it }
                                 }) { Text("Search in browser") }
                             }
-                            if (transcript.isNotBlank()) VaniCard {
+                            if (transcript.isNotBlank()) VaniSection {
                                 VaniSectionTitle("You said")
                                 Text(transcript)
                             }
@@ -179,7 +179,7 @@ class SherpaLabActivity : ComponentActivity() {
                                     cancel(keepDraft = true)
                                 })
                             }
-                            if (answer.isNotBlank()) VaniCard {
+                            if (answer.isNotBlank()) VaniSection {
                                 VaniSectionTitle("Answer")
                                 Text(answer, style = MaterialTheme.typography.bodyLarge)
                             }

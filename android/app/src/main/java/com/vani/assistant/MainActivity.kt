@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -247,27 +248,30 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen()
                     } else {
                         if (submittedQuestion.isBlank() && attachment == null) {
-                            VaniCard(emphasized = true) {
-                                Text("How can I help?", style = MaterialTheme.typography.headlineLarge)
-                            }
+                            Text("How can I help?", style = MaterialTheme.typography.headlineMedium)
                             VaniSectionTitle("Try asking")
-                            StarterPrompt(R.drawable.ic_symbol_calculate, "Calculate", "What is 18% of 740?", submit)
-                            StarterPrompt(R.drawable.ic_symbol_timer, "Set a timer", "Give me ten minutes", submit)
-                            StarterPrompt(R.drawable.ic_symbol_cloud, "Check the weather", "Weather in Pune", submit)
-                            StarterPrompt(R.drawable.ic_symbol_lightbulb, "Explain a topic", "How do solar panels work?", submit)
+                            VaniListGroup {
+                                StarterPrompt(R.drawable.ic_symbol_calculate, "What is 18% of 740?", submit)
+                                HorizontalDivider(Modifier.padding(start = 50.dp))
+                                StarterPrompt(R.drawable.ic_symbol_timer, "Give me ten minutes", submit)
+                                HorizontalDivider(Modifier.padding(start = 50.dp))
+                                StarterPrompt(R.drawable.ic_symbol_cloud, "Weather in Pune", submit)
+                                HorizontalDivider(Modifier.padding(start = 50.dp))
+                                StarterPrompt(R.drawable.ic_symbol_lightbulb, "How do solar panels work?", submit)
+                            }
                         } else if (submittedQuestion.isNotBlank()) {
                             Surface(
                                 modifier = Modifier.align(Alignment.End).widthIn(max = 420.dp),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
                             ) {
-                                Text(submittedQuestion, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                                Text(submittedQuestion, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                         answerStage?.let { stage ->
                             AnswerProgressPanel(stage, draft = answer, onStop = { cancelWork() })
                         }
-                        if (answer.isNotBlank()) AnswerCard()
+                        if (answer.isNotBlank()) AnswerContent()
                         ConnectedPanel(connected, connectedApps, ::speak, openSettings = { openSettings(SettingsSection.Connected) })
                         searchQuery?.let { query ->
                             if (!busy && connectedApps.isAllowed(ConnectedApp.Browser)) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }
@@ -281,58 +285,60 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (!showSetup) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            attachment?.let { file ->
-                                VaniCard {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        VaniSymbol(R.drawable.ic_symbol_description)
-                                        Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                                    }
-                                    Text(if (file.canReadAsText) "Ask about this file on your phone."
-                                        else "You can share this file to an app that supports it.")
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = { shareAttachment(file) }, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_share, "Share file") }
-                                        TextButton(onClick = ::removeAttachment, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_close, "Remove file") }
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = input,
-                                readOnly = busy || listening,
-                                onValueChange = { input = it.take(1_000); clearProposal() },
-                                label = { Text("Ask Vani") },
-                                placeholder = { Text("Type your question…") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                maxLines = 3,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                keyboardActions = KeyboardActions(onSend = { if (canAsk) submit() }),
-                            )
-                            FlowRow(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Column {
+                            HorizontalDivider()
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                OutlinedButton(
-                                    onClick = { focus.clearFocus(); toggleVoiceInput() },
-                                    enabled = !busy,
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    VaniActionLabel(
-                                        if (listening) R.drawable.ic_symbol_stop_circle else R.drawable.ic_symbol_mic,
-                                        if (listening) "Stop listening" else "Speak",
-                                    )
+                                attachment?.let { file ->
+                                    VaniSection {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            VaniSymbol(R.drawable.ic_symbol_description)
+                                            Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                                        }
+                                        if (!file.canReadAsText) Text("Share this file to an app that supports it.")
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(onClick = { shareAttachment(file) }, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_share, "Share file") }
+                                            TextButton(onClick = ::removeAttachment, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_close, "Remove file") }
+                                        }
+                                    }
                                 }
-                                TextButton(
-                                    onClick = ::pickAttachment,
-                                    enabled = !busy && !listening,
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) { VaniActionLabel(R.drawable.ic_symbol_attach_file, if (attachment == null) "Attach" else "Replace") }
-                                Button(onClick = submit, enabled = canAsk, modifier = Modifier.heightIn(min = 48.dp)) { VaniActionLabel(R.drawable.ic_symbol_send, "Ask") }
+                                OutlinedTextField(
+                                    value = input,
+                                    readOnly = busy || listening,
+                                    onValueChange = { input = it.take(1_000); clearProposal() },
+                                    label = { Text("Ask Vani") },
+                                    placeholder = { Text("Type your question…") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    maxLines = 3,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = { if (canAsk) submit() }),
+                                )
+                                FlowRow(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { focus.clearFocus(); toggleVoiceInput() },
+                                        enabled = !busy,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        VaniActionLabel(
+                                            if (listening) R.drawable.ic_symbol_stop_circle else R.drawable.ic_symbol_mic,
+                                            if (listening) "Stop listening" else "Speak",
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = ::pickAttachment,
+                                        enabled = !busy && !listening,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { VaniActionLabel(R.drawable.ic_symbol_attach_file, if (attachment == null) "Attach" else "Replace") }
+                                    Button(onClick = submit, enabled = canAsk, modifier = Modifier.heightIn(min = 48.dp)) { VaniActionLabel(R.drawable.ic_symbol_send, "Ask") }
+                                }
                             }
                         }
                     }
@@ -342,55 +348,43 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun StarterPrompt(@DrawableRes icon: Int, label: String, prompt: String, submit: () -> Unit) {
+    private fun StarterPrompt(@DrawableRes icon: Int, prompt: String, submit: () -> Unit) {
         Surface(
             onClick = { input = prompt; submit() },
             enabled = !busy && !listening,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+            color = androidx.compose.ui.graphics.Color.Transparent,
         ) {
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Box(Modifier.padding(10.dp)) { VaniSymbol(icon, 22.dp) }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(label, style = MaterialTheme.typography.titleSmall)
-                    Text(prompt, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                VaniSymbol(icon, 22.dp)
+                Text(prompt, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
 
     @Composable
-    private fun AnswerCard() {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (answerSource.isNotBlank()) {
-                    Text(answerSource, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                }
-                Text(answer, modifier = Modifier.testTag("local-answer"), style = MaterialTheme.typography.bodyLarge)
-                if (!busy) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { speak(answer) }) { VaniActionLabel(R.drawable.ic_symbol_volume_up, "Read aloud") }
-                        TextButton(onClick = {
-                            val clip = ClipData.newPlainText("Vani answer", answer).apply {
-                                description.extras = PersistableBundle().apply {
-                                    putBoolean("android.content.extra.IS_SENSITIVE", true)
-                                }
+    private fun AnswerContent() {
+        VaniSection {
+            if (answerSource.isNotBlank()) {
+                Text(answerSource, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Text(answer, modifier = Modifier.testTag("local-answer"), style = MaterialTheme.typography.bodyLarge)
+            if (!busy) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { speak(answer) }) { VaniActionLabel(R.drawable.ic_symbol_volume_up, "Read aloud") }
+                    TextButton(onClick = {
+                        val clip = ClipData.newPlainText("Vani answer", answer).apply {
+                            description.extras = PersistableBundle().apply {
+                                putBoolean("android.content.extra.IS_SENSITIVE", true)
                             }
-                            getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                            if (android.os.Build.VERSION.SDK_INT < 33) status = "Answer copied."
-                        }) { VaniActionLabel(R.drawable.ic_symbol_content_copy, "Copy") }
-                    }
+                        }
+                        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                        if (android.os.Build.VERSION.SDK_INT < 33) status = "Answer copied."
+                    }) { VaniActionLabel(R.drawable.ic_symbol_content_copy, "Copy") }
                 }
             }
         }
@@ -413,7 +407,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        VaniCard {
+        VaniSection {
             when (settingsSection) {
                 SettingsSection.Connected -> ConnectedAppSettings(connectedApps, canManage)
                 SettingsSection.Offline -> OfflineSetup(canManage)

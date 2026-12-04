@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
@@ -53,7 +51,7 @@ internal fun VaniHeader(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (onBack == null) 10.dp else 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -86,21 +84,18 @@ internal fun VaniHeader(
 }
 
 @Composable
-internal fun VaniCard(
-    modifier: Modifier = Modifier,
-    emphasized: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Card(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (emphasized) colors.primaryContainer else colors.surfaceContainerLow,
-            contentColor = if (emphasized) colors.onPrimaryContainer else colors.onSurface,
-        ),
+internal fun VaniSection(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+@Composable
+internal fun VaniListGroup(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        Column { content() }
     }
 }
 
@@ -123,7 +118,7 @@ internal fun VaniSectionTitle(title: String) {
 
 @Composable
 internal fun PausedVani(power: AssistantPower, modifier: Modifier = Modifier) {
-    VaniCard(modifier) {
+    VaniSection(modifier) {
         VaniSectionTitle("Vani is paused")
         Text("Resume when you’re ready to ask a question or use a tool.", style = MaterialTheme.typography.bodyMedium)
         Button(onClick = { power.setEnabled(true) }) { VaniActionLabel(R.drawable.ic_symbol_power_settings_new, "Resume Vani") }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -220,7 +221,8 @@ class LocalToolsActivity : ComponentActivity() {
                                     VaniSectionTitle("Saved notes")
                                     if (notes.isEmpty() && !busy) Text("Your notes will appear here.")
                                     notes.forEach { item ->
-                                        VaniCard {
+                                        HorizontalDivider()
+                                        VaniSection {
                                             Text(item.text)
                                             Row {
                                                 TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_edit, "Edit") }
@@ -230,14 +232,12 @@ class LocalToolsActivity : ComponentActivity() {
                                     }
                                 }
                                 Page.Calendar -> {
-                                    VaniCard {
+                                    VaniSection {
                                         VaniSectionTitle("Your schedule")
-                                        Text("Read events from the calendar on this phone.")
                                         Button(onClick = ::fetchCalendar, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_calendar_month, "Today's events") }
                                     }
-                                    VaniCard {
+                                    VaniSection {
                                         VaniSectionTitle("Draft an event")
-                                        Text("Review and save your event in Calendar.")
                                         OutlinedTextField(title, { title = it.take(200) }, label = { Text("Event title") },
                                             singleLine = true, modifier = Modifier.fillMaxWidth())
                                         OutlinedTextField(
@@ -254,9 +254,8 @@ class LocalToolsActivity : ComponentActivity() {
                                     }
                                 }
                                 Page.Phone -> {
-                                    VaniCard {
+                                    VaniSection {
                                         VaniSectionTitle("Prepare a call")
-                                        Text("Pick a contact or type a number, then review it in the dialer.")
                                         TextButton(onClick = ::pickContact, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_call, "Choose contact number") }
                                         OutlinedTextField(
                                             number, { number = it.take(40) }, label = { Text("Phone number") },
@@ -267,7 +266,7 @@ class LocalToolsActivity : ComponentActivity() {
                                     }
                                 }
                                 Page.Maps -> {
-                                    VaniCard {
+                                    VaniSection {
                                         VaniSectionTitle("Get directions")
                                         OutlinedTextField(
                                             destination, { destination = it.take(240) }, label = { Text("Destination") },

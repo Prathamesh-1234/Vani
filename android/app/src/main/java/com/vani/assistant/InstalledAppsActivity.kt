@@ -21,8 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -128,43 +129,44 @@ class InstalledAppsActivity : ComponentActivity() {
                         LazyColumn(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (loading) item { Text("Finding apps…") }
                             if (!loading && matches.isEmpty()) item { Text("No installed app matches. Try another name.") }
-                            items(matches, key = { it.packageName }) { app ->
-                                VaniCard {
-                                    val icon by produceState<ImageBitmap?>(null, app.packageName, app.installedAt) {
-                                        value = withContext(Dispatchers.IO) { inventory.icon(app.packageName) }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(34.dp)) }
-                                            ?: VaniSymbol(R.drawable.ic_symbol_apps, 28.dp)
-                                        VaniSectionTitle(app.label)
-                                    }
-                                    if (matches.any { it.packageName != app.packageName && it.label.equals(app.label, ignoreCase = true) }) {
-                                        Text(app.packageName, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text("Allow opening", Modifier.weight(1f),
-                                            style = MaterialTheme.typography.bodyMedium)
-                                        Switch(
-                                            checked = app.allowed,
-                                            onCheckedChange = { value ->
-                                                if (power.enabled) {
-                                                    inventory.setAllowed(app, value)
-                                                    apps = apps.map { if (it.packageName == app.packageName) it.copy(allowed = value) else it }
-                                                }
-                                            },
-                                            modifier = Modifier.semantics { contentDescription = "Allow " + app.label },
-                                        )
-                                    }
-                                    if (app.allowed) Button(onClick = { open(app) }) { VaniActionLabel(R.drawable.ic_symbol_open_in_new, "Open " + app.label) }
+                            itemsIndexed(matches, key = { _, app -> app.packageName }) { index, app ->
+                                val icon by produceState<ImageBitmap?>(null, app.packageName, app.installedAt) {
+                                    value = withContext(Dispatchers.IO) { inventory.icon(app.packageName) }
                                 }
+                                val duplicateLabel = matches.any {
+                                    it.packageName != app.packageName && it.label.equals(app.label, ignoreCase = true)
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(30.dp)) }
+                                        ?: VaniSymbol(R.drawable.ic_symbol_apps, 30.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(app.label, style = MaterialTheme.typography.titleMedium)
+                                        if (duplicateLabel) Text(app.packageName, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(
+                                        checked = app.allowed,
+                                        onCheckedChange = { value ->
+                                            if (power.enabled) {
+                                                inventory.setAllowed(app, value)
+                                                apps = apps.map { if (it.packageName == app.packageName) it.copy(allowed = value) else it }
+                                            }
+                                        },
+                                        modifier = Modifier.semantics { contentDescription = "Allow " + app.label },
+                                    )
+                                }
+                                if (app.allowed) {
+                                    TextButton(onClick = { open(app) }, modifier = Modifier.padding(start = 34.dp)) {
+                                        VaniActionLabel(R.drawable.ic_symbol_open_in_new, "Open " + app.label)
+                                    }
+                                }
+                                if (index < matches.lastIndex) HorizontalDivider(Modifier.padding(start = 42.dp))
                             }
                         }
                     }
