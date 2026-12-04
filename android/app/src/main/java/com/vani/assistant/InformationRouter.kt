@@ -11,6 +11,7 @@ sealed interface InformationRequest {
     data class Explain(val question: String) : InformationRequest
     data class Weather(val city: String) : InformationRequest
     data class OpenApp(val handoff: AppHandoff) : InformationRequest
+    data class FindInstalledApp(val name: String) : InformationRequest
     data class Live(val query: String) : InformationRequest
     data class UseAndroid(val call: ModelToolCall) : InformationRequest
 }
@@ -20,6 +21,7 @@ class InformationRouter(
     private val clock: Clock = Clock.systemDefaultZone(),
     private val locale: Locale = Locale.getDefault(),
 ) {
+    private val installedAppRequest = Regex("""^open (?:the )?([\p{L}\p{N}][\p{L}\p{N} &+._'’\-]{0,89}?)(?: app)?[.!]?$""", RegexOption.IGNORE_CASE)
     private val liveRequest = Regex(
         "^(?:search(?: the web)? for|look up|find online)\\s+|\\b(?:latest news|stock price|weather forecast|flight status|who won today|current exchange rate)\\b",
         RegexOption.IGNORE_CASE,
@@ -46,7 +48,9 @@ class InformationRouter(
             val query = question.replace(Regex("^(?:search(?: the web)? for|look up|find online)\\s+", RegexOption.IGNORE_CASE), "")
             return InformationRequest.Live(query)
         }
-        return OfflineIntentRouter.route(question) ?: InformationRequest.Explain(question)
+        OfflineIntentRouter.route(question)?.let { return it }
+        installedAppRequest.matchEntire(question)?.let { return InformationRequest.FindInstalledApp(it.groupValues[1].trim()) }
+        return InformationRequest.Explain(question)
     }
 }
 

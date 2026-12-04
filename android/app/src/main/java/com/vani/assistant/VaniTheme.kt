@@ -42,35 +42,43 @@ internal fun VaniHeader(
     subtitle: String,
     power: AssistantPower,
     onBack: (() -> Unit)? = null,
+    backLabel: String = "Back to chat",
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            if (onBack != null) TextButton(onClick = onBack) { Text("Back to chat") }
-            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth()) {
+        if (onBack != null) {
+            TextButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp).heightIn(min = 48.dp)) {
+                Text("‹", style = MaterialTheme.typography.titleLarge)
+                Text(backLabel, Modifier.padding(start = 8.dp))
+            }
         }
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = if (power.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.testTag("vani-master-toggle")
-                    .semantics {
-                        contentDescription = "Vani power"
-                        stateDescription = if (power.enabled) "Ready" else "Paused"
-                    }
-                    .toggleable(value = power.enabled, role = Role.Switch, onValueChange = power::setEnabled)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (power.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Text(if (power.enabled) "On" else "Off", style = MaterialTheme.typography.labelLarge)
-                Switch(checked = power.enabled, onCheckedChange = null)
+                Row(
+                    Modifier.testTag("vani-master-toggle")
+                        .semantics {
+                            contentDescription = "Vani power"
+                            stateDescription = if (power.enabled) "Ready" else "Paused"
+                        }
+                        .toggleable(value = power.enabled, role = Role.Switch, onValueChange = power::setEnabled)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(if (power.enabled) "On" else "Off", style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = power.enabled, onCheckedChange = null)
+                }
             }
         }
     }

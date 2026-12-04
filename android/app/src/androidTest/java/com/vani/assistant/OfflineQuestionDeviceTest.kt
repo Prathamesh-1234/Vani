@@ -105,6 +105,18 @@ class OfflineQuestionDeviceTest {
     }
 
     @Test
+    fun anOpenRequestShowsTheDirectoryAndBackReturnsToChat() {
+        app.onNode(hasSetTextAction()).performTextReplacement("Open Future QA Fixture")
+        app.onNode(hasText("Ask") and hasClickAction()).performClick()
+        app.onNodeWithText("Find an installed app").assertExists()
+        app.onNodeWithText("Future QA Fixture").assertExists()
+        app.onNodeWithText("Back to chat").performClick()
+        app.onNodeWithText("Attach").assertExists()
+        app.onNodeWithText("Back to home").performClick()
+        app.onNodeWithText("How can I help?").assertExists()
+    }
+
+    @Test
     fun currentInformationOffersBrowserWithoutLeavingApp() {
         val apps = vani.connectedApps
         val previous = app.runOnIdle { apps.isAllowed(ConnectedApp.Browser) }

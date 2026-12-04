@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +71,11 @@ class MainActivity : ComponentActivity() {
     private var powerObserver: AutoCloseable? = null
     private var waitingForMicrophone = false
     private var waitingForModel = false
+    private var waitingForAttachment = false
+    internal class AttachmentDraft : ViewModel() {
+        var file by mutableStateOf<ChatAttachment?>(null)
+    }
+    private val attachmentDraft by lazy { ViewModelProvider(this)[AttachmentDraft::class.java] }
     private val connected by lazy { ConnectedSession(this) }
     private val connectedApps get() = (application as VaniApplication).connectedApps
     private val router = InformationRouter()
@@ -115,12 +122,30 @@ class MainActivity : ComponentActivity() {
         if (requested && uri != null) installModel { progressCallback -> models.importGemma(uri, progressCallback) }
     }
 
+    private val attachmentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val requested = waitingForAttachment
+        waitingForAttachment = false
+        if (requested && power.enabled && uri != null) {
+            launchWork("Could not attach this file. Try another file.") { id ->
+                val file = inspectAttachment(contentResolver, uri)
+                if (id == workId) {
+                    attachmentDraft.file = file
+                    status = ""
+                    searchQuery = null
+                    connected.clear()
+                    clearProposal()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         recognizer = AndroidCommandRecognizer(this)
         speech = OfflineSpeechOutput(this)
         waitingForMicrophone = savedInstanceState?.getBoolean("microphoneRequested") == true && power.enabled
         waitingForModel = savedInstanceState?.getBoolean("modelRequested") == true && power.enabled
+        waitingForAttachment = savedInstanceState?.getBoolean("attachmentRequested") == true && power.enabled
         showSetup = savedInstanceState?.getBoolean("showSetup") == true ||
             intent.getBooleanExtra("connectedSetup", false)
         settingsSection = SettingsSection.entries.firstOrNull { it.name == savedInstanceState?.getString("settingsSection") }
@@ -134,6 +159,8 @@ class MainActivity : ComponentActivity() {
             if (!enabled) {
                 waitingForMicrophone = false
                 waitingForModel = false
+                waitingForAttachment = false
+                if (attachmentDraft.file != null) newConversation()
                 stopActiveWork()
             } else {
                 installed = models.installed()
@@ -152,12 +179,15 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun QuestionScreen() {
-        val canAsk = power.enabled && !busy && !listening && input.isNotBlank()
+        val attachment = attachmentDraft.file
+        val canAsk = power.enabled && !busy && !listening && input.isNotBlank() && attachment?.canReadAsText != false
+        val canGoBack = showSetup || busy || listening || submittedQuestion.isNotBlank() ||
+            attachment != null
         val focus = LocalFocusManager.current
         val submit = { focus.clearFocus(); ask() }
 
         val scroll = rememberScrollState()
-        BackHandler(enabled = showSetup) { showSetup = false }
+        BackHandler(enabled = showSetup || (power.enabled && canGoBack)) { navigateBack() }
         LaunchedEffect(submittedQuestion, showSetup, settingsSection) { scroll.scrollTo(0) }
         LaunchedEffect(power.enabled) { if (!power.enabled) focus.clearFocus() }
 
@@ -167,7 +197,8 @@ class MainActivity : ComponentActivity() {
                     title = if (showSetup) "Settings" else getString(R.string.app_name),
                     subtitle = if (showSetup) "Apps and offline answers" else if (installed != null) "Offline answers ready" else "Your phone assistant",
                     power = power,
-                    onBack = if (showSetup) ({ showSetup = false }) else null,
+                    onBack = if (showSetup || (power.enabled && canGoBack)) ::navigateBack else null,
+                    backLabel = if (showSetup) "Back to chat" else "Back to home",
                 )
                 if (!power.enabled) {
                     PausedVani(power, Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
@@ -176,6 +207,7 @@ class MainActivity : ComponentActivity() {
                 if (!showSetup) {
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = ::openTools, enabled = !busy && !listening) { Text("Tools") }
+                        TextButton(onClick = { openApps() }, enabled = !busy && !listening) { Text("Apps") }
                         if (BuildConfig.SHERPA_LAB) {
                             TextButton(onClick = ::openHeadset, enabled = !busy && !listening) { Text("Headset") }
                         }
@@ -199,7 +231,7 @@ class MainActivity : ComponentActivity() {
                     if (showSetup) {
                         SettingsScreen()
                     } else {
-                        if (submittedQuestion.isBlank()) {
+                        if (submittedQuestion.isBlank() && attachment == null) {
                             VaniCard(emphasized = true) {
                                 Text("How can I help?", style = MaterialTheme.typography.headlineLarge)
                                 Text("Type a question or tap Speak to ask out loud.")
@@ -209,7 +241,7 @@ class MainActivity : ComponentActivity() {
                             StarterPrompt("Set a timer", "Give me ten minutes", submit)
                             StarterPrompt("Check the weather", "Weather in Pune", submit)
                             StarterPrompt("Explain a topic", "How do solar panels work?", submit)
-                        } else {
+                        } else if (submittedQuestion.isNotBlank()) {
                             Surface(
                                 modifier = Modifier.align(Alignment.End).widthIn(max = 420.dp),
                                 shape = RoundedCornerShape(20.dp),
@@ -240,6 +272,17 @@ class MainActivity : ComponentActivity() {
                             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            attachment?.let { file ->
+                                VaniCard {
+                                    Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                                    Text(if (file.canReadAsText) "Ask about this file on your phone."
+                                        else "You can share this file to an app that supports it.")
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = { shareAttachment(file) }, enabled = !busy && !listening) { Text("Share file") }
+                                        TextButton(onClick = { attachmentDraft.file = null }, enabled = !busy && !listening) { Text("Remove file") }
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = input,
                                 readOnly = busy || listening,
@@ -258,6 +301,11 @@ class MainActivity : ComponentActivity() {
                                     enabled = !busy,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) { Text(if (listening) "Stop listening" else "Speak") }
+                                TextButton(
+                                    onClick = ::pickAttachment,
+                                    enabled = !busy && !listening,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(if (attachment == null) "Attach" else "Replace") }
                                 Button(onClick = submit, enabled = canAsk, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ask") }
                             }
                         }
@@ -368,6 +416,49 @@ class MainActivity : ComponentActivity() {
         showSetup = true
     }
 
+    private fun navigateBack() {
+        if (showSetup) {
+            showSetup = false
+            return
+        }
+        if (busy) cancelWork(keepDraft = false)
+        if (listening) toggleVoiceInput()
+        newConversation()
+    }
+
+    private fun pickAttachment() {
+        if (!power.enabled || busy || listening || waitingForAttachment) return
+        try {
+            waitingForAttachment = true
+            attachmentPicker.launch(arrayOf("*/*"))
+        } catch (_: ActivityNotFoundException) {
+            waitingForAttachment = false
+            status = "Android could not open the file picker."
+        }
+    }
+
+    private fun shareAttachment(file: ChatAttachment) {
+        if (!power.enabled || busy || !androidTools.unlocked) return
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = file.type
+            putExtra(Intent.EXTRA_STREAM, file.uri)
+            clipData = ClipData.newRawUri(file.name, file.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(share, "Share file"))
+        } catch (_: ActivityNotFoundException) {
+            status = "Android could not open the share menu."
+        } catch (_: SecurityException) {
+            status = "Android no longer grants access to this file. Attach it again."
+        }
+    }
+
+    private fun openApps(name: String = "") {
+        if (!power.enabled || busy || listening || !androidTools.unlocked) return
+        startActivity(Intent(this, InstalledAppsActivity::class.java).putExtra(InstalledAppsActivity.EXTRA_NAME, name))
+    }
+
     private fun openTools() {
         if (!power.enabled || busy || listening) return
         startActivity(Intent(this, LocalToolsActivity::class.java))
@@ -399,6 +490,17 @@ class MainActivity : ComponentActivity() {
         answerSource = ""
         searchQuery = null
         pendingQuestion = null
+        val file = attachmentDraft.file
+        if (file != null) {
+            if (!file.canReadAsText) status = "Use Share file to open this format in another app."
+            else if (installed == null) {
+                pendingQuestion = input.trim()
+                status = "Set up offline answers to ask about this file."
+            } else {
+                installed?.let { generate(it, input.trim(), readAloud, file) }
+            }
+            return
+        }
         when (val route = router.route(input)) {
             is InformationRequest.Direct -> {
                 answer = route.text
@@ -408,6 +510,7 @@ class MainActivity : ComponentActivity() {
             is InformationRequest.Weather, is InformationRequest.OpenApp,
             is InformationRequest.Live -> connected.show(route)
             is InformationRequest.UseAndroid -> showProposal(listOf(route.call))
+            is InformationRequest.FindInstalledApp -> openApps(route.name)
             is InformationRequest.Explain -> {
                 val model = installed
                 if (model == null) {
@@ -421,14 +524,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun generate(model: LocalModel, question: String, readAloud: Boolean) {
+    private fun generate(
+        model: LocalModel,
+        question: String,
+        readAloud: Boolean,
+        file: ChatAttachment? = null,
+    ) {
         status = ""
         answerStage = LocalAnswerStage.Waiting
         lastAnswerProgress = SystemClock.elapsedRealtime()
-        searchQuery = question
+        searchQuery = question.takeIf { file == null }
         answerSource = model.label + " · On device"
-        launchWork("Could not run this model on the phone.") { id ->
-            val result = engine.answer(model, question, history, onStage = { stage ->
+        val failure = if (file == null) "Could not run this model on the phone."
+            else "Could not read or answer about this file. Try a plain-text file."
+        launchWork(failure) { id ->
+            val document = file?.let { readAttachment(contentResolver, it) }
+            val result = engine.answer(model, question, history, attachmentText = document?.text, onStage = { stage ->
                 withContext(Dispatchers.Main.immediate) {
                     if (id == workId && answerStage != stage) {
                         answerStage = stage
@@ -451,7 +562,8 @@ class MainActivity : ComponentActivity() {
                     if (result.text.isBlank()) {
                         status = "The local model returned no answer."
                     } else {
-                        history = recentAnswerContext(history + AnswerTurn(question, result.text))
+                        if (file == null) history = recentAnswerContext(history + AnswerTurn(question, result.text))
+                        if (document?.excerpt == true) status = "The answer uses the first 1,800 characters of the file."
                         if (readAloud) speak(result.text)
                     }
                 }
@@ -580,6 +692,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun newConversation() {
+        attachmentDraft.file = null
         connected.clear()
         clearProposal()
         submittedQuestion = ""
@@ -657,6 +770,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean("microphoneRequested", waitingForMicrophone)
         outState.putBoolean("modelRequested", waitingForModel)
+        outState.putBoolean("attachmentRequested", waitingForAttachment)
         outState.putBoolean("showSetup", showSetup)
         outState.putString("settingsSection", settingsSection.name)
     }

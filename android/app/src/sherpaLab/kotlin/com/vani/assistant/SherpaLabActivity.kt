@@ -329,6 +329,10 @@ class SherpaLabActivity : ComponentActivity() {
             is InformationRequest.Weather, is InformationRequest.OpenApp,
             is InformationRequest.Live -> connected.show(request)
             is InformationRequest.UseAndroid -> showProposal(listOf(request.call))
+            is InformationRequest.FindInstalledApp -> {
+                startActivity(android.content.Intent(this, InstalledAppsActivity::class.java)
+                    .putExtra(InstalledAppsActivity.EXTRA_NAME, request.name))
+            }
             is InformationRequest.Explain -> answerOnDevice(request.question)
         }
     }
