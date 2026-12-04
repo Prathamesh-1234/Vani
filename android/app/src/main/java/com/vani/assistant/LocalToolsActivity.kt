@@ -1,7 +1,9 @@
 package com.vani.assistant
 
 import android.Manifest
+import android.app.DatePickerDialog
 import android.app.KeyguardManager
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,17 +17,22 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -35,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -47,9 +55,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalLayoutApi::class)
 class LocalToolsActivity : ComponentActivity() {
     companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
     internal enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
@@ -163,59 +173,104 @@ class LocalToolsActivity : ComponentActivity() {
             VaniTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().imePadding().fillMaxSize()) {
-                        VaniHeader("Tools", "Work with apps on this phone", power)
+                        VaniHeader("Tools", "Notes, calendar, contacts and maps", power, onBack = ::finish)
                         if (!power.enabled) {
-                            PausedVani(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                            PausedVani(power, Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
                             return@Column
                         }
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Page.entries.forEach { item ->
-                                    TextButton(onClick = {
-                                        page = item
-                                        message = ""
-                                        if (page == Page.Notes) refreshNotes()
-                                    }, enabled = !busy && page != item) { Text(item.label) }
+                                    FilterChip(
+                                        selected = page == item,
+                                        enabled = !busy,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        onClick = {
+                                            if (page != item) {
+                                                page = item
+                                                message = ""
+                                                if (page == Page.Notes) refreshNotes()
+                                            }
+                                        },
+                                        label = { Text(item.label) },
+                                    )
                                 }
                             }
+                            if (busy) VaniNotice("Working…")
+                            VaniNotice(message)
                             when (page) {
                                 Page.Notes -> {
+                                    VaniSectionTitle(if (editing == null) "Write a note" else "Edit note")
                                     OutlinedTextField(note, { note = it.take(2_000) }, readOnly = busy,
                                         label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
                                         Text(if (editing == null) "Save note" else "Save edit")
                                     }
                                     if (editing != null) TextButton(onClick = ::clearNoteEditor) { Text("Cancel edit") }
+                                    VaniSectionTitle("Saved notes")
+                                    if (notes.isEmpty() && !busy) Text("Your notes will appear here.")
                                     notes.forEach { item ->
-                                        Text(item.text)
-                                        Row {
-                                            TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { Text("Edit") }
-                                            TextButton(onClick = { pendingDelete = item }, enabled = !busy) { Text("Delete") }
+                                        VaniCard {
+                                            Text(item.text)
+                                            Row {
+                                                TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { Text("Edit") }
+                                                TextButton(onClick = { pendingDelete = item }, enabled = !busy) { Text("Delete") }
+                                            }
                                         }
                                     }
                                 }
                                 Page.Calendar -> {
-                                    Button(onClick = ::fetchCalendar, enabled = !busy) { Text("Today's events") }
-                                    OutlinedTextField(title, { title = it.take(200) }, label = { Text("Event title") })
-                                    OutlinedTextField(date, { date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
-                                    OutlinedTextField(time, { time = it.take(5) }, label = { Text("Time (24-hour HH:MM)") }, singleLine = true)
-                                    Button(onClick = ::openCalendarDraft) { Text("Review in Calendar") }
+                                    VaniCard {
+                                        VaniSectionTitle("Your schedule")
+                                        Text("Read events from the calendar on this phone.")
+                                        Button(onClick = ::fetchCalendar, enabled = !busy) { Text("Today's events") }
+                                    }
+                                    VaniCard {
+                                        VaniSectionTitle("Draft an event")
+                                        Text("Review and save your event in Calendar.")
+                                        OutlinedTextField(title, { title = it.take(200) }, label = { Text("Event title") },
+                                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        OutlinedTextField(
+                                            date, { date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") },
+                                            trailingIcon = { TextButton(onClick = ::pickDraftDate) { Text("Pick date") } },
+                                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        OutlinedTextField(
+                                            time, { time = it.take(5) }, label = { Text("Time (24-hour HH:MM)") },
+                                            trailingIcon = { TextButton(onClick = ::pickDraftTime) { Text("Pick time") } },
+                                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Button(onClick = ::openCalendarDraft) { Text("Review in Calendar") }
+                                    }
                                 }
                                 Page.Phone -> {
-                                    Button(onClick = ::pickContact, enabled = !busy) { Text("Choose contact number") }
-                                    OutlinedTextField(number, { number = it.take(40) }, label = { Text("Phone number") }, singleLine = true)
-                                    Button(onClick = ::openDialer, enabled = !busy) { Text("Open dialer") }
+                                    VaniCard {
+                                        VaniSectionTitle("Prepare a call")
+                                        Text("Pick a contact or type a number, then review it in the dialer.")
+                                        TextButton(onClick = ::pickContact, enabled = !busy) { Text("Choose contact number") }
+                                        OutlinedTextField(
+                                            number, { number = it.take(40) }, label = { Text("Phone number") },
+                                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Button(onClick = ::openDialer, enabled = !busy) { Text("Open dialer") }
+                                    }
                                 }
                                 Page.Maps -> {
-                                    OutlinedTextField(destination, { destination = it.take(240) }, label = { Text("Destination") }, singleLine = true)
-                                    Button(onClick = ::openDirections) { Text("Open directions") }
+                                    VaniCard {
+                                        VaniSectionTitle("Get directions")
+                                        OutlinedTextField(
+                                            destination, { destination = it.take(240) }, label = { Text("Destination") },
+                                            placeholder = { Text("Place or address") }, singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Button(onClick = ::openDirections) { Text("Open directions") }
+                                    }
                                 }
                             }
-                            if (busy) Text("Working…")
-                            if (message.isNotEmpty()) Text(message)
                         }
                         pendingDelete?.let { item ->
                             AlertDialog(
@@ -334,6 +389,22 @@ class LocalToolsActivity : ComponentActivity() {
             }
         } ?: error("Calendar returned no data.")
     }) { items -> message = items.joinToString("\n").ifEmpty { "No events today." } }
+
+    private fun pickDraftDate() {
+        if (!isUnlocked()) return
+        val selected = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
+        DatePickerDialog(this, { _, year, month, day ->
+            if (power.enabled) date = LocalDate.of(year, month + 1, day).toString()
+        }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
+    }
+
+    private fun pickDraftTime() {
+        if (!isUnlocked()) return
+        val selected = runCatching { LocalTime.parse(time) }.getOrDefault(LocalTime.now())
+        TimePickerDialog(this, { _, hour, minute ->
+            if (power.enabled) time = LocalTime.of(hour, minute).toString()
+        }, selected.hour, selected.minute, android.text.format.DateFormat.is24HourFormat(this)).show()
+    }
 
     private fun openCalendarDraft() {
         val draft = LocalToolsPolicy.calendarDraft(title, date, time, ZoneId.systemDefault())

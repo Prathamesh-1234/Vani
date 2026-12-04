@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -118,39 +119,43 @@ class SherpaLabActivity : ComponentActivity() {
             VaniTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().fillMaxSize()) {
-                        VaniHeader("Headset", "Choose a microphone and ask by voice", power)
+                        VaniHeader("Headset", "Hands-free questions", power, onBack = ::finish)
                         if (!power.enabled) {
-                            PausedVani(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                            PausedVani(power, Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
                             return@Column
                         }
                         Column(
                             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            if (status.isNotBlank()) Text(status)
-                            Text(
-                                when (val route = routeState) {
-                                    is RouteState.Active -> "Headset: ${route.route.label}"
-                                    is RouteState.Selecting -> "Connecting: ${route.route.label}"
-                                    RouteState.PhoneFallbackRequired -> "Headset unavailable. Choose an input."
-                                    RouteState.Idle -> preferredHeadset?.let { "Headset: ${it.label}" } ?: "Input: phone microphone"
-                                },
-                            )
-                            headsets.forEach { headset ->
-                                Button(onClick = { selectHeadset(headset.id) }, enabled = !busy) {
-                                    Text("Use ${headset.label}")
-                                }
-                            }
-                            if (preferredHeadset != null || routeState != RouteState.Idle) {
-                                Button(onClick = ::usePhone, enabled = !busy) {
-                                    Text("Use phone microphone")
-                                }
-                            }
+                            VaniNotice(status)
                             if (answerStage == null) Button(
                                 onClick = ::startOrCancel,
                                 enabled = routeState !is RouteState.Selecting,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(if (busy) "Cancel" else "Ask by voice")
+                            }
+                            VaniCard {
+                                VaniSectionTitle("Microphone")
+                                Text(when (val route = routeState) {
+                                    is RouteState.Active -> "Headset: ${route.route.label}"
+                                    is RouteState.Selecting -> "Connecting: ${route.route.label}"
+                                    RouteState.PhoneFallbackRequired -> "Headset unavailable. Try again or select the phone microphone."
+                                    RouteState.Idle -> preferredHeadset?.let { "Headset: ${it.label}" } ?: "Phone microphone"
+                                })
+                                if (headsets.isEmpty()) Text("Connect a headset in Android Bluetooth settings to use its microphone.")
+                                headsets.forEach { headset ->
+                                    OutlinedButton(
+                                        onClick = { selectHeadset(headset.id) },
+                                        enabled = !busy && routeState !is RouteState.Selecting,
+                                    ) { Text("Use ${headset.label}") }
+                                }
+                                if (preferredHeadset != null || routeState != RouteState.Idle) {
+                                    OutlinedButton(onClick = ::usePhone, enabled = !busy && routeState !is RouteState.Selecting) {
+                                        Text("Use phone microphone")
+                                    }
+                                }
                             }
                             ConnectedPanel(connected, connectedApps, ::present, openSettings = {
                                 startActivity(android.content.Intent(this@SherpaLabActivity, MainActivity::class.java)
@@ -162,13 +167,19 @@ class SherpaLabActivity : ComponentActivity() {
                                         ?.let { status = it }
                                 }) { Text("Search in browser") }
                             }
-                            if (transcript.isNotBlank()) Text(transcript)
+                            if (transcript.isNotBlank()) VaniCard {
+                                VaniSectionTitle("You said")
+                                Text(transcript)
+                            }
                             answerStage?.let { stage ->
                                 AnswerProgressPanel(stage, draft = answer, onStop = {
                                     cancel(keepDraft = true)
                                 })
                             }
-                            if (answer.isNotBlank()) Text(answer, style = MaterialTheme.typography.bodyLarge)
+                            if (answer.isNotBlank()) VaniCard {
+                                VaniSectionTitle("Answer")
+                                Text(answer, style = MaterialTheme.typography.bodyLarge)
+                            }
                             ToolReview(proposed, ::clearProposal, ::confirmTool, onPause = { power.setEnabled(false) })
                         }
                     }

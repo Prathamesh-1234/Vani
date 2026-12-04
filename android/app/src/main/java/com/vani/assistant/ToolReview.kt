@@ -1,9 +1,13 @@
 package com.vani.assistant
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ToolReview(
@@ -17,12 +21,25 @@ internal fun ToolReview(
         onDismissRequest = dismiss,
         title = { Text("Review Android action") },
         text = {
-            androidx.compose.foundation.layout.Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(offer.action.preview())
                 TextButton(onClick = onPause) { Text("Pause Vani") }
             }
         },
-        confirmButton = { TextButton(onClick = { confirm(offer) }) { Text("Continue") } },
+        confirmButton = { Button(onClick = { confirm(offer) }) { Text(offer.action.confirmLabel()) } },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
     )
+}
+
+private fun AndroidAction.confirmLabel(): String = when (this) {
+    AndroidAction.CalendarToday -> "Show events"
+    is AndroidAction.DraftEvent -> "Open Calendar"
+    is AndroidAction.Note -> "Save note"
+    AndroidAction.PickContact -> "Choose contact"
+    is AndroidAction.Dial -> "Open dialer"
+    is AndroidAction.Sms -> "Open message draft"
+    is AndroidAction.Directions -> "Open Maps"
+    is AndroidAction.Timer, is AndroidAction.Alarm -> "Open Clock"
+    is AndroidAction.Settings -> "Open settings"
+    AndroidAction.Camera -> "Open camera"
 }

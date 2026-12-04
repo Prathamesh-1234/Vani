@@ -13,16 +13,20 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -32,8 +36,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,9 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 class MainActivity : ComponentActivity() {
     private val power get() = (application as VaniApplication).power
     private var powerObserver: AutoCloseable? = null
@@ -87,6 +91,9 @@ class MainActivity : ComponentActivity() {
     private var searchQuery by mutableStateOf<String?>(null)
     private var pendingQuestion: String? = null
     private var showSetup by mutableStateOf(false)
+    private var settingsSection by mutableStateOf(SettingsSection.Connected)
+    private enum class SettingsSection(val label: String) { Connected("Apps"), Offline("Offline model"), Controls("Quick settings") }
+
     private var task: Job? = null
     private var answerWatchdog: Job? = null
     private var answerStage by mutableStateOf<LocalAnswerStage?>(null)
@@ -116,6 +123,8 @@ class MainActivity : ComponentActivity() {
         waitingForModel = savedInstanceState?.getBoolean("modelRequested") == true && power.enabled
         showSetup = savedInstanceState?.getBoolean("showSetup") == true ||
             intent.getBooleanExtra("connectedSetup", false)
+        settingsSection = SettingsSection.entries.firstOrNull { it.name == savedInstanceState?.getString("settingsSection") }
+            ?: SettingsSection.Connected
         intent.removeExtra("connectedSetup")
         val vani = application as VaniApplication
         models = vani.modelFiles
@@ -148,22 +157,31 @@ class MainActivity : ComponentActivity() {
         val submit = { focus.clearFocus(); ask() }
 
         val scroll = rememberScrollState()
-        LaunchedEffect(submittedQuestion, showSetup) { scroll.scrollTo(0) }
+        BackHandler(enabled = showSetup) { showSetup = false }
+        LaunchedEffect(submittedQuestion, showSetup, settingsSection) { scroll.scrollTo(0) }
         LaunchedEffect(power.enabled) { if (!power.enabled) focus.clearFocus() }
 
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                VaniHeader(getString(R.string.app_name), installed?.label ?: "Offline setup available", power)
+                VaniHeader(
+                    title = if (showSetup) "Settings" else getString(R.string.app_name),
+                    subtitle = if (showSetup) "Apps and offline answers" else if (installed != null) "Offline answers ready" else "Your phone assistant",
+                    power = power,
+                    onBack = if (showSetup) ({ showSetup = false }) else null,
+                )
                 if (!power.enabled) {
-                    PausedVani(Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                    PausedVani(power, Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
                     return@Column
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { focus.clearFocus(); showSetup = !showSetup }) {
-                        Text(if (showSetup) "Back to chat" else "Setup & tools")
-                    }
-                    if (!showSetup && BuildConfig.SHERPA_LAB) {
-                        TextButton(onClick = ::openHeadset, enabled = !busy && !listening) { Text("Headset") }
+                if (!showSetup) {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = ::openTools, enabled = !busy && !listening) { Text("Tools") }
+                        if (BuildConfig.SHERPA_LAB) {
+                            TextButton(onClick = ::openHeadset, enabled = !busy && !listening) { Text("Headset") }
+                        }
+                        TextButton(onClick = { focus.clearFocus(); openSettings(SettingsSection.Connected) }, enabled = !busy && !listening) {
+                            Text("Settings")
+                        }
                     }
                 }
                 Column(
@@ -171,32 +189,26 @@ class MainActivity : ComponentActivity() {
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (status.isNotBlank()) {
-                        Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    }
+                    VaniNotice(status)
+                    if (listening) VaniNotice("Listening. Say your question now.")
                     progress?.let { percent ->
                         LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
                         Text("$percent% complete", style = MaterialTheme.typography.labelMedium)
                     }
                     if (busy && answerStage == null) TextButton(onClick = { cancelWork() }) { Text("Cancel") }
                     if (showSetup) {
-                        OfflineSetup()
+                        SettingsScreen()
                     } else {
                         if (submittedQuestion.isBlank()) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(24.dp),
-                            ) {
-                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Ask or speak", style = MaterialTheme.typography.headlineLarge)
-                                    Text("Get an offline answer or review an action before Vani opens an Android tool.")
-                                }
+                            VaniCard(emphasized = true) {
+                                Text("How can I help?", style = MaterialTheme.typography.headlineLarge)
+                                Text("Type a question or tap Speak to ask out loud.")
                             }
-                            StarterPrompt("What is 18% of 740?", submit)
-                            StarterPrompt("Give me ten minutes", submit)
-                            StarterPrompt("Weather in Pune", submit)
-                            StarterPrompt("How do solar panels work?", submit)
+                            VaniSectionTitle("Try asking")
+                            StarterPrompt("Calculate", "What is 18% of 740?", submit)
+                            StarterPrompt("Set a timer", "Give me ten minutes", submit)
+                            StarterPrompt("Check the weather", "Weather in Pune", submit)
+                            StarterPrompt("Explain a topic", "How do solar panels work?", submit)
                         } else {
                             Surface(
                                 modifier = Modifier.align(Alignment.End).widthIn(max = 420.dp),
@@ -210,12 +222,12 @@ class MainActivity : ComponentActivity() {
                             AnswerProgressPanel(stage, draft = answer, onStop = { cancelWork() })
                         }
                         if (answer.isNotBlank()) AnswerCard()
-                        ConnectedPanel(connected, connectedApps, ::speak, openSettings = { showSetup = true })
+                        ConnectedPanel(connected, connectedApps, ::speak, openSettings = { openSettings(SettingsSection.Connected) })
                         searchQuery?.let { query ->
                             if (!busy && connectedApps.isAllowed(ConnectedApp.Browser)) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }
                         }
                         if (pendingQuestion != null && installed == null && !busy) {
-                            Button(onClick = { showSetup = true }) { Text("Set up offline answers") }
+                            Button(onClick = { openSettings(SettingsSection.Offline) }) { Text("Set up offline answers") }
                         }
                         if (submittedQuestion.isNotBlank() && !busy && !listening) {
                             TextButton(onClick = ::newConversation) { Text("New conversation") }
@@ -233,6 +245,7 @@ class MainActivity : ComponentActivity() {
                                 readOnly = busy || listening,
                                 onValueChange = { input = it.take(1_000); clearProposal() },
                                 label = { Text("Ask Vani") },
+                                placeholder = { Text("Type your question…") },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
                                 maxLines = 3,
@@ -240,11 +253,12 @@ class MainActivity : ComponentActivity() {
                                 keyboardActions = KeyboardActions(onSend = { if (canAsk) submit() }),
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = {
-                                    focus.clearFocus()
-                                    toggleVoiceInput()
-                                }, enabled = !busy) { Text(if (listening) "Stop listening" else "Speak") }
-                                Button(onClick = submit, enabled = canAsk) { Text("Ask") }
+                                OutlinedButton(
+                                    onClick = { focus.clearFocus(); toggleVoiceInput() },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(if (listening) "Stop listening" else "Speak") }
+                                Button(onClick = submit, enabled = canAsk, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ask") }
                             }
                         }
                     }
@@ -254,12 +268,18 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun StarterPrompt(prompt: String, submit: () -> Unit) {
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            TextButton(enabled = !busy && !listening, onClick = {
-                input = prompt
-                submit()
-            }) { Text(prompt) }
+    private fun StarterPrompt(label: String, prompt: String, submit: () -> Unit) {
+        Surface(
+            onClick = { input = prompt; submit() },
+            enabled = !busy && !listening,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.titleSmall)
+                Text(prompt, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 
@@ -290,14 +310,45 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun OfflineSetup() {
-        Text("Offline answers", style = MaterialTheme.typography.headlineSmall)
-        Text(installed?.let { "${it.label} is ready on this device." } ?: "Download or import a model to answer offline.")
+    private fun SettingsScreen() {
         val canManage = !busy && !listening
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsSection.entries.forEach { section ->
+                FilterChip(
+                    selected = settingsSection == section,
+                    onClick = { settingsSection = section },
+                    label = { Text(section.label) },
+                    enabled = canManage,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+        VaniCard {
+            when (settingsSection) {
+                SettingsSection.Connected -> ConnectedAppSettings(connectedApps, canManage)
+                SettingsSection.Offline -> OfflineSetup(canManage)
+                SettingsSection.Controls -> {
+                    VaniSectionTitle("Quick controls")
+                    Text("Pause or resume Vani from Android’s Quick Settings.")
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        Button(enabled = canManage, onClick = ::requestPowerTile) { Text("Add Quick Settings control") }
+                    } else {
+                        Text("Use the master switch at the top of Vani on this phone.")
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun OfflineSetup(canManage: Boolean) {
+        VaniSectionTitle("Offline answers")
+        Text(installed?.let { "${it.label} is ready on this phone." } ?: "Install a model for general questions without internet.")
         if (!models.isInstalled(LocalModel.GEMMA_4)) {
+            Text("Download size: 2.59 GB", style = MaterialTheme.typography.bodySmall)
             Button(enabled = canManage, onClick = {
                 installModel(verifyReplacement = true) { callback -> models.download(LocalModel.GEMMA_4, callback) }
-            }) { Text("Download Gemma 4 E2B (2.59 GB)") }
+            }) { Text("Download Gemma 4 E2B") }
         } else if (installed != LocalModel.GEMMA_4) {
             Button(enabled = canManage, onClick = { installModel(verifyReplacement = true) }) {
                 Text("Verify Gemma 4 and switch")
@@ -307,22 +358,19 @@ class MainActivity : ComponentActivity() {
             TextButton(enabled = canManage, onClick = {
                 waitingForModel = true
                 modelPicker.launch(arrayOf("*/*"))
-            }) {
-                Text("Import Gemma 3 1B model")
-            }
+            }) { Text("Import Gemma 3 1B model") }
             TextButton(enabled = canManage, onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
         }
-        ConnectedAppSettings(connectedApps, canManage)
-        Text("Device tools", style = MaterialTheme.typography.headlineSmall)
-        TextButton(enabled = canManage, onClick = {
-            startActivity(Intent(this@MainActivity, LocalToolsActivity::class.java))
-        }) { Text("Android tools") }
-        if (BuildConfig.SHERPA_LAB) {
-            TextButton(enabled = canManage, onClick = ::openHeadset) { Text("Headset test lab") }
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            TextButton(enabled = canManage, onClick = ::requestPowerTile) { Text("Add Quick Settings control") }
-        }
+    }
+
+    private fun openSettings(section: SettingsSection) {
+        settingsSection = section
+        showSetup = true
+    }
+
+    private fun openTools() {
+        if (!power.enabled || busy || listening) return
+        startActivity(Intent(this, LocalToolsActivity::class.java))
     }
 
     private fun openHeadset() {
@@ -460,7 +508,7 @@ class MainActivity : ComponentActivity() {
                     delay(LOCAL_ANSWER_TIMEOUT_MS)
                     if (id == workId && busy) {
                         cancelWork()
-                        status = "Gemma 4 verification timed out. Retry from Setup & tools."
+                        status = "Gemma 4 verification timed out. Retry from Settings → Offline model."
                     }
                 }
                 val trial = try {
@@ -610,6 +658,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("microphoneRequested", waitingForMicrophone)
         outState.putBoolean("modelRequested", waitingForModel)
         outState.putBoolean("showSetup", showSetup)
+        outState.putString("settingsSection", settingsSection.name)
     }
 
     override fun onStop() {

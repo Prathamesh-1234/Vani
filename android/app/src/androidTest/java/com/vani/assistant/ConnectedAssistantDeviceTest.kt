@@ -56,7 +56,7 @@ class ConnectedAssistantDeviceTest {
             ask("Search YouTube for keyboard shortcuts")
             app.onNodeWithText("keyboard shortcuts").assertExists()
             app.onNodeWithText("Open YouTube").assertDoesNotExist()
-            app.onNodeWithText("Allow YouTube in Setup & tools to open this search.").assertExists()
+            app.onNodeWithText("Allow YouTube in Settings to open this search.").assertExists()
         } finally {
             app.runOnIdle { access.setAllowed(ConnectedApp.YouTube, previous) }
         }

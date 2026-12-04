@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -144,72 +143,70 @@ internal fun ConnectedPanel(
     openSettings: () -> Unit,
 ) {
     val request = session.request ?: return
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (request) {
-                is InformationRequest.Weather -> {
-                    Text("Weather in ${request.city}", style = MaterialTheme.typography.titleLarge)
-                    val result = session.result
-                    when {
-                        result != null -> {
-                            Text(result.summary)
-                            Text("Model time ${result.localTime} (${result.zone})",
-                                style = MaterialTheme.typography.bodySmall)
-                            Text("Source: Open-Meteo", style = MaterialTheme.typography.labelMedium)
-                            TextButton(onClick = { speak(result.summary) }) { Text("Read forecast aloud") }
-                            if (apps.isAllowed(ConnectedApp.Browser)) {
-                                TextButton(onClick = {
-                                    session.open(ConnectedApp.Browser, "https://open-meteo.com/")
-                                }) { Text("Open weather source") }
-                            }
-                        }
-                        session.choices.isNotEmpty() && !session.loading -> {
-                            Text("Choose the matching city")
-                            session.choices.forEach { place ->
-                                TextButton(onClick = { session.select(place) }) { Text(place.label) }
-                            }
-                        }
-                        !session.loading && BuildConfig.DEBUG -> {
-                            Text("Share the city with Open-Meteo. The forecast uses the matching city's coordinates.")
-                            Button(onClick = { session.search(request.city) }) { Text("Get forecast online") }
-                        }
-                    }
-                    if (session.loading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Checking online weather…")
-                        TextButton(onClick = session::clear) { Text("Cancel weather lookup") }
-                    } else if (result == null) {
-                        BrowserSearchAction(apps, openSettings) {
-                            session.open(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, "weather in ${request.city}")))
-                        }
-                    }
-                }
-                is InformationRequest.OpenApp -> {
-                    val action = request.handoff
-                    Text("Search ${action.app.title}", style = MaterialTheme.typography.titleLarge)
-                    Text(action.query)
-                    if (apps.isAllowed(action.app)) {
-                        Button(onClick = { session.openSearch(action) }) {
-                            Text(if (action.app == ConnectedApp.Maps) "Show Maps results" else "Open ${action.app.title}")
-                        }
+    VaniCard {
+        when (request) {
+            is InformationRequest.Weather -> {
+                Text("Weather in ${request.city}", style = MaterialTheme.typography.titleLarge)
+                val result = session.result
+                when {
+                    result != null -> {
+                        Text(result.summary)
+                        Text("Model time ${result.localTime} (${result.zone})",
+                            style = MaterialTheme.typography.bodySmall)
+                        Text("Source: Open-Meteo", style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { speak(result.summary) }) { Text("Read forecast aloud") }
                         if (apps.isAllowed(ConnectedApp.Browser)) {
-                            TextButton(onClick = { session.openBrowserResults(action) }) { Text("Search in browser") }
+                            TextButton(onClick = {
+                                session.open(ConnectedApp.Browser, "https://open-meteo.com/")
+                            }) { Text("Open weather source") }
                         }
-                    } else {
-                        Text("Allow ${action.app.title} in Setup & tools to open this search.")
-                        TextButton(onClick = openSettings) { Text("Open connected app settings") }
+                    }
+                    session.choices.isNotEmpty() && !session.loading -> {
+                        Text("Choose the matching city")
+                        session.choices.forEach { place ->
+                            TextButton(onClick = { session.select(place) }) { Text(place.label) }
+                        }
+                    }
+                    !session.loading && BuildConfig.DEBUG -> {
+                        Text("Share the city with Open-Meteo. The forecast uses the matching city's coordinates.")
+                        Button(onClick = { session.search(request.city) }) { Text("Get forecast online") }
                     }
                 }
-                is InformationRequest.Live -> {
-                    Text("This question needs current sources.")
+                if (session.loading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Checking online weather…")
+                    TextButton(onClick = session::clear) { Text("Cancel weather lookup") }
+                } else if (result == null) {
                     BrowserSearchAction(apps, openSettings) {
-                        session.open(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, request.query)))
+                        session.open(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, "weather in ${request.city}")))
                     }
                 }
-                else -> Unit
             }
-            session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            is InformationRequest.OpenApp -> {
+                val action = request.handoff
+                Text("Search ${action.app.title}", style = MaterialTheme.typography.titleLarge)
+                Text(action.query)
+                if (apps.isAllowed(action.app)) {
+                    Button(onClick = { session.openSearch(action) }) {
+                        Text(if (action.app == ConnectedApp.Maps) "Show Maps results" else "Open ${action.app.title}")
+                    }
+                    if (apps.isAllowed(ConnectedApp.Browser)) {
+                        TextButton(onClick = { session.openBrowserResults(action) }) { Text("Search in browser") }
+                    }
+                } else {
+                    Text("Allow ${action.app.title} in Settings to open this search.")
+                    TextButton(onClick = openSettings) { Text("Open connected app settings") }
+                }
+            }
+            is InformationRequest.Live -> {
+                Text("This question needs current sources.")
+                BrowserSearchAction(apps, openSettings) {
+                    session.open(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, request.query)))
+                }
+            }
+            else -> Unit
         }
+        session.error?.let { VaniNotice(it) }
     }
 }
 
@@ -224,15 +221,27 @@ internal fun BrowserSearchAction(apps: ConnectedApps, openSettings: () -> Unit, 
 
 @Composable
 internal fun ConnectedAppSettings(apps: ConnectedApps, enabled: Boolean) {
-    Text("Connected apps", style = MaterialTheme.typography.headlineSmall)
-    Text("Choose where Vani can open a request you review.")
+    VaniSectionTitle("Connected apps")
+    Text("Vani asks you to review a search before opening another app.")
     ConnectedApp.entries.forEach { app ->
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
-            Text(app.title)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(app.title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    when (app) {
+                        ConnectedApp.Browser -> "Web searches and source links"
+                        ConnectedApp.Maps -> "Places and directions"
+                        ConnectedApp.YouTube -> "Video searches"
+                        ConnectedApp.PlayStore -> "App searches"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Switch(
                 checked = apps.isAllowed(app),
                 enabled = enabled,

@@ -37,7 +37,7 @@ private fun ComponentActivity.openApprovedApp(app: ConnectedApp, url: String, na
     if (!vani.power.enabled || getSystemService(KeyguardManager::class.java).isDeviceLocked) {
         return "Turn Vani on and unlock the phone to continue."
     }
-    if (!vani.connectedApps.isAllowed(app)) return "Allow ${app.title} in Setup & tools first."
+    if (!vani.connectedApps.isAllowed(app)) return "Allow ${app.title} in Settings first."
 
     val uri = Uri.parse(url)
     val hosts = when (app) {

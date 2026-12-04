@@ -34,6 +34,22 @@ class AssistantPowerDeviceTest {
     }
 
     @Test
+    fun toolsOpenFromChatAndResumeWorksFromThePausedCard() {
+        app.onNodeWithText("Tools").performClick()
+        app.onNodeWithText("Write a note").assertExists()
+        app.onNode(toggle).performClick()
+        app.onNodeWithText("Resume Vani").performClick()
+        app.onNodeWithText("Write a note").assertExists()
+        app.onNodeWithText("Back to chat").performClick()
+        app.onNodeWithText("Settings").performClick()
+        app.onNodeWithText("Connected apps").assertExists()
+        app.onNodeWithText("Offline model").performClick()
+        app.onNodeWithText("Offline answers").assertExists()
+        app.onNodeWithText("Back to chat").performClick()
+        app.onNode(hasText("Ask") and hasClickAction()).assertExists()
+    }
+
+    @Test
     fun pausingHidesCommandControlsAndSurvivesRecreation() {
         app.onNode(toggle).performClick()
         app.onNodeWithText("Vani is paused").assertExists()

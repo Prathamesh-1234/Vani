@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -19,7 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -31,14 +37,20 @@ internal fun VaniTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun VaniHeader(title: String, subtitle: String, power: AssistantPower) {
+internal fun VaniHeader(
+    title: String,
+    subtitle: String,
+    power: AssistantPower,
+    onBack: (() -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
+            if (onBack != null) TextButton(onClick = onBack) { Text("Back to chat") }
+            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Surface(
@@ -52,6 +64,7 @@ internal fun VaniHeader(title: String, subtitle: String, power: AssistantPower) 
                         stateDescription = if (power.enabled) "Ready" else "Paused"
                     }
                     .toggleable(value = power.enabled, role = Role.Switch, onValueChange = power::setEnabled)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -64,12 +77,43 @@ internal fun VaniHeader(title: String, subtitle: String, power: AssistantPower) 
 }
 
 @Composable
-internal fun PausedVani(modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Vani is paused", style = MaterialTheme.typography.titleLarge)
-            Text("Turn Vani on to ask a question or use the microphone and tools.", style = MaterialTheme.typography.bodyMedium)
-        }
+internal fun VaniCard(
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
+}
+
+@Composable
+internal fun VaniNotice(message: String, modifier: Modifier = Modifier) {
+    if (message.isBlank()) return
+    Surface(
+        modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Text(message, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun VaniSectionTitle(title: String) {
+    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+}
+
+@Composable
+internal fun PausedVani(power: AssistantPower, modifier: Modifier = Modifier) {
+    VaniCard(modifier) {
+        VaniSectionTitle("Vani is paused")
+        Text("Resume when you’re ready to ask a question or use a tool.", style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = { power.setEnabled(true) }) { Text("Resume Vani") }
     }
 }
 

@@ -70,7 +70,7 @@ class OfflineQuestionDeviceTest {
         app.onNode(hasSetTextAction()).performTextReplacement("Could you give me ten minutes?")
         app.onNode(hasText("Ask") and hasClickAction()).performClick()
         app.onNodeWithText("Open Clock for a 600-second timer.").assertExists()
-        app.onNodeWithText("Continue").assertExists()
+        app.onNodeWithText("Open Clock").assertExists()
         app.onNode(hasTestTag("local-answer")).assertDoesNotExist()
         app.onNodeWithText("Cancel").performClick()
         app.onNodeWithText("Review Android action").assertDoesNotExist()
