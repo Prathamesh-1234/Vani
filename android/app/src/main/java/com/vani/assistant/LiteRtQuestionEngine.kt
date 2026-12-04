@@ -83,7 +83,7 @@ class LiteRtQuestionEngine(context: Context, private val models: LocalModelFiles
                             "\n\nQuestion:\n" + question
                     session.sendMessageAsync(request).collect { message ->
                         if (attachmentText == null) {
-                            message.toolCalls.take(2).forEach { requests.add(ModelToolCall(it.name, it.arguments)) }
+                            message.toolCalls.forEach { requests.add(ModelToolCall(it.name, it.arguments)) }
                         }
                         if (requests.isEmpty()) {
                             val text = message.contents.toString()

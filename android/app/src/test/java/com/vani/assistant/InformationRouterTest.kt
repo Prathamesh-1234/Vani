@@ -21,6 +21,23 @@ class InformationRouterTest {
     }
 
     @Test
+    fun coordinatesClockCalculatorAndConfirmedSave() {
+        val query = "What time is it and calculate 18 percent of 740"
+        val result = (router.route(query) as InformationRequest.Direct).text
+        assertTrue(result.contains("3:30 PM") && result.contains("133.2"))
+        val proposal = router.route("$query then save the result") as InformationRequest.UseAndroid
+        assertEquals(ModelToolCall(DeviceCapability.SAVE_NOTE.wireName, mapOf("text" to result.replace("\n", ". "))), proposal.call)
+        val chain = router.route("Remember: buy milk then set a timer for 2 minutes") as InformationRequest.Workflow
+        val coordinator = AndroidToolCoordinator()
+        val first = requireNotNull(coordinator.propose(chain.calls))
+        assertEquals(AndroidAction.Note("buy milk"), coordinator.confirm(first, true))
+        val next = requireNotNull(coordinator.nextAfterSave())
+        assertEquals(DeviceAgent.Device, next.agent)
+        assertEquals(AndroidAction.Timer(120), coordinator.confirm(next, true))
+        assertEquals(InformationRequest.Direct("202"), router.route("two hundred and one plus one"))
+    }
+
+    @Test
     fun separatesGeneralQuestionsFromExplicitLiveRequests() {
         assertEquals(InformationRequest.Explain("How do solar panels work?"), router.route("How do solar panels work?"))
         assertEquals(InformationRequest.Live("Delhi metro hours"), router.route("Look up Delhi metro hours"))

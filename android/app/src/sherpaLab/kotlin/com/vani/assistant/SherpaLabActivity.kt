@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -27,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,8 @@ class SherpaLabActivity : ComponentActivity() {
     private val routeTimeout = Runnable { routeController.selectionTimedOut() }
     private var headsets by mutableStateOf<List<CommunicationRoute>>(emptyList())
     private var routeState by mutableStateOf<RouteState>(RouteState.Idle)
+    private var wiredInputs by mutableStateOf<List<Pair<Int, String>>>(emptyList())
+    private var wiredInput by mutableStateOf<Pair<Int, String>?>(null)
     private var preferredHeadset by mutableStateOf<CommunicationRoute?>(null)
     private var recordWhenRouted = false
     private var recognizer: SherpaStreamingRecognizer? = null
@@ -73,6 +77,7 @@ class SherpaLabActivity : ComponentActivity() {
     private var status by mutableStateOf("Tap to ask a question through the selected microphone.")
     private var transcript by mutableStateOf("")
     private var answer by mutableStateOf("")
+    private var memoryAnswer by mutableStateOf(false)
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         val requested = waitingForMicrophone
         waitingForMicrophone = false
@@ -100,6 +105,7 @@ class SherpaLabActivity : ComponentActivity() {
         refreshHeadsets()
         val savedHeadsetId = savedInstanceState?.getInt("headsetId", -1)
         preferredHeadset = headsets.firstOrNull { it.id == savedHeadsetId }
+        wiredInput = wiredInputs.firstOrNull { it.first == savedInstanceState?.getInt("wiredInput", -1) }
         powerObserver = power.observe { enabled ->
             if (!enabled) {
                 waitingForMicrophone = false
@@ -109,6 +115,7 @@ class SherpaLabActivity : ComponentActivity() {
                 routeController.stop()
                 transcript = ""
                 answer = ""
+                memoryAnswer = false
                 history = emptyList()
                 searchQuery = null
                 status = "Tap to ask a question through the selected microphone."
@@ -117,6 +124,10 @@ class SherpaLabActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             VaniTheme {
+                SideEffect {
+                    if (memoryAnswer) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().fillMaxSize()) {
                         VaniHeader("Headset", "Hands-free questions", power, onBack = ::finish)
@@ -145,16 +156,24 @@ class SherpaLabActivity : ComponentActivity() {
                                     is RouteState.Active -> "Headset: ${route.route.label}"
                                     is RouteState.Selecting -> "Connecting: ${route.route.label}"
                                     RouteState.PhoneFallbackRequired -> "Headset unavailable. Try again or select the phone microphone."
-                                    RouteState.Idle -> preferredHeadset?.let { "Headset: ${it.label}" } ?: "Phone microphone"
+                                    RouteState.Idle -> preferredHeadset?.let { "Headset: ${it.label}" } ?: wiredInput?.second ?: "Phone microphone"
                                 })
-                                if (headsets.isEmpty()) Text("Connect a headset in Android Bluetooth settings to use its microphone.")
+                                if (headsets.isEmpty() && wiredInputs.isEmpty()) Text("Plug in a wired microphone or connect a Bluetooth headset.")
+                                wiredInputs.forEach { input ->
+                                    OutlinedButton(onClick = {
+                                        usePhone()
+                                        wiredInput = input
+                                    }, enabled = !busy && routeState !is RouteState.Selecting) {
+                                        VaniActionLabel(R.drawable.ic_symbol_mic, "Use wired microphone · ${input.second}")
+                                    }
+                                }
                                 headsets.forEach { headset ->
                                     OutlinedButton(
                                         onClick = { selectHeadset(headset.id) },
                                         enabled = !busy && routeState !is RouteState.Selecting,
                                     ) { VaniActionLabel(R.drawable.ic_symbol_bluetooth, "Use ${headset.label}") }
                                 }
-                                if (preferredHeadset != null || routeState != RouteState.Idle) {
+                                if (wiredInput != null || preferredHeadset != null || routeState != RouteState.Idle) {
                                     OutlinedButton(onClick = ::usePhone, enabled = !busy && routeState !is RouteState.Selecting) {
                                         VaniActionLabel(R.drawable.ic_symbol_phone_android, "Use phone microphone")
                                     }
@@ -180,7 +199,7 @@ class SherpaLabActivity : ComponentActivity() {
                                 })
                             }
                             if (answer.isNotBlank()) VaniSection {
-                                VaniSectionTitle("Answer")
+                                VaniSectionTitle(if (memoryAnswer) "Saved memories" else "Answer")
                                 Text(answer, style = MaterialTheme.typography.bodyLarge)
                             }
                             ToolReview(proposed, ::clearProposal, ::confirmTool, onPause = { power.setEnabled(false) })
@@ -192,6 +211,11 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     private fun refreshHeadsets() {
+        wiredInputs = routes.wiredInputs()
+        if (wiredInput != null && wiredInput !in wiredInputs) {
+            cancel()
+            status = "Wired microphone disconnected. Select a microphone to continue."
+        }
         headsets = routes.available().filter { it.isHeadset }
     }
 
@@ -199,6 +223,7 @@ class SherpaLabActivity : ComponentActivity() {
         if (!power.enabled) return
         cancel()
         routeController.stop()
+        wiredInput = null
         preferredHeadset = headsets.firstOrNull { it.id == id }
         status = if (preferredHeadset == null) "The selected headset is unavailable."
             else "Tap Ask by voice to connect the headset microphone."
@@ -206,6 +231,7 @@ class SherpaLabActivity : ComponentActivity() {
 
     private fun usePhone() {
         cancel()
+        wiredInput = null
         preferredHeadset = null
         routeController.stop()
         status = "Tap to ask a question through the selected microphone."
@@ -262,7 +288,8 @@ class SherpaLabActivity : ComponentActivity() {
         val route = routeState
         val inputId = when (route) {
             is RouteState.Active -> routes.headsetInputId(route.route.id)
-            RouteState.Idle -> routes.phoneInputId()
+            RouteState.Idle -> if (wiredInput == null) routes.phoneInputId()
+                else routes.wiredInputs().firstOrNull { it == wiredInput }?.first
             else -> return
         }
         if (inputId == null) {
@@ -275,6 +302,7 @@ class SherpaLabActivity : ComponentActivity() {
         transcript = ""
         searchQuery = null
         answer = ""
+        memoryAnswer = false
         status = "Preparing offline recognition."
         busy = true
         val request = AtomicBoolean(true)
@@ -311,7 +339,7 @@ class SherpaLabActivity : ComponentActivity() {
         if (!request.get()) return null
         runOnUiThread {
             if (operation === request && request.get()) {
-                status = if (headset) "Listening through the headset." else "Listening on the phone microphone."
+                status = if (wiredInput != null) "Listening through the wired microphone." else if (headset) "Listening through the headset." else "Listening on the phone microphone."
             }
         }
         val deadline = SystemClock.elapsedRealtime() + 12_000
@@ -331,12 +359,52 @@ class SherpaLabActivity : ComponentActivity() {
             is InformationRequest.Direct -> present(request.text)
             is InformationRequest.Weather, is InformationRequest.OpenApp,
             is InformationRequest.Live -> connected.show(request)
+            is InformationRequest.Workflow -> showProposal(request.calls)
             is InformationRequest.UseAndroid -> showProposal(listOf(request.call))
             is InformationRequest.FindInstalledApp -> {
                 startActivity(android.content.Intent(this, InstalledAppsActivity::class.java)
                     .putExtra(InstalledAppsActivity.EXTRA_NAME, request.name))
             }
+            is InformationRequest.Recall -> recall(request)
             is InformationRequest.Explain -> answerOnDevice(request.question)
+        }
+    }
+
+    private fun recall(request: InformationRequest.Recall) {
+        if (!androidTools.unlocked) {
+            status = "Unlock the phone to read saved memories."
+            return
+        }
+        val version = ++responseVersion
+        busy = true
+        status = ""
+        responseJob = lifecycleScope.launch {
+            try {
+                val matches = withContext(Dispatchers.IO) {
+                    recalledMemories(
+                        MemoryRepository.create(applicationContext).recent(),
+                        request.topic, personal = request.fallbackQuestion != null,
+                    )
+                }
+                if (version == responseVersion && power.enabled && androidTools.unlocked && !routes.isInCall) {
+                    val fallback = request.fallbackQuestion
+                    if (matches.isEmpty() && fallback != null) {
+                        answerOnDevice(fallback)
+                    } else {
+                        memoryAnswer = matches.isNotEmpty()
+                        present(formatMemories(matches))
+                    }
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (version == responseVersion) status = "Saved memories could not be read."
+            } finally {
+                if (version == responseVersion) {
+                    responseJob = null
+                    busy = false
+                }
+            }
         }
     }
 
@@ -461,7 +529,10 @@ class SherpaLabActivity : ComponentActivity() {
         responseJob = lifecycleScope.launch {
             try {
                 val result = androidTools.execute(action)
-                if (version == responseVersion) status = result
+                if (version == responseVersion) {
+                    status = result
+                    if (action is AndroidAction.Note && power.enabled && androidTools.unlocked) proposed = tools.nextAfterSave()
+                }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
@@ -505,6 +576,7 @@ class SherpaLabActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("microphoneRequested", waitingForMicrophone)
+        wiredInput?.let { outState.putInt("wiredInput", it.first) }
         preferredHeadset?.let { outState.putInt("headsetId", it.id) }
     }
 

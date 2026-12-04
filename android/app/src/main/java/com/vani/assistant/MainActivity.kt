@@ -1,9 +1,6 @@
 package com.vani.assistant
 
 import android.Manifest
-import android.app.StatusBarManager
-import android.content.ComponentName
-import android.graphics.drawable.Icon
 import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -100,6 +97,7 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("")
     private var answer by mutableStateOf("")
     private var answerSource by mutableStateOf("")
+    private var memoryAnswer by mutableStateOf(false)
     private var searchQuery by mutableStateOf<String?>(null)
     private var pendingQuestion: String? = null
     private var showSetup by mutableStateOf(false)
@@ -107,7 +105,6 @@ class MainActivity : ComponentActivity() {
     private enum class SettingsSection(val label: String, @get:DrawableRes val icon: Int) {
         Connected("Apps", R.drawable.ic_symbol_apps),
         Offline("Offline model", R.drawable.ic_symbol_download),
-        Controls("Quick settings", R.drawable.ic_symbol_tune),
     }
 
     private var task: Job? = null
@@ -170,7 +167,7 @@ class MainActivity : ComponentActivity() {
                 waitingForMicrophone = false
                 waitingForModel = false
                 waitingForAttachment = false
-                if (attachmentDraft.file != null) newConversation()
+                if (attachmentDraft.file != null || memoryAnswer) newConversation()
                 stopActiveWork()
             } else {
                 installed = models.installed()
@@ -191,7 +188,7 @@ class MainActivity : ComponentActivity() {
     private fun QuestionScreen() {
         val attachment = attachmentDraft.file
         SideEffect {
-            if (attachment != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (attachment != null || memoryAnswer) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         val canAsk = power.enabled && !busy && !listening && input.isNotBlank() && attachment?.canReadAsText != false
@@ -411,15 +408,6 @@ class MainActivity : ComponentActivity() {
             when (settingsSection) {
                 SettingsSection.Connected -> ConnectedAppSettings(connectedApps, canManage)
                 SettingsSection.Offline -> OfflineSetup(canManage)
-                SettingsSection.Controls -> {
-                    VaniSectionTitle("Quick controls")
-                    Text("Pause or resume Vani from Android’s Quick Settings.")
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        Button(enabled = canManage, onClick = ::requestPowerTile) { VaniActionLabel(R.drawable.ic_symbol_tune, "Add Quick Settings control") }
-                    } else {
-                        Text("Use the master switch at the top of Vani on this phone.")
-                    }
-                }
             }
         }
     }
@@ -516,19 +504,10 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent().setClassName(this, "$packageName.SherpaLabActivity"))
     }
 
-    private fun requestPowerTile() {
-        if (Build.VERSION.SDK_INT < 33 || !power.enabled) return
-        getSystemService(StatusBarManager::class.java)?.requestAddTileService(
-            ComponentName(this, VaniTileService::class.java),
-            getString(R.string.app_name),
-            Icon.createWithResource(this, R.drawable.ic_vani_power),
-            mainExecutor,
-        ) { }
-    }
-
     private fun ask(readAloud: Boolean = false) {
         if (!power.enabled || busy || listening || input.isBlank()) return
         submittedQuestion = input.trim()
+        memoryAnswer = false
         connected.clear()
         clearProposal()
         speech.stop()
@@ -556,16 +535,44 @@ class MainActivity : ComponentActivity() {
             }
             is InformationRequest.Weather, is InformationRequest.OpenApp,
             is InformationRequest.Live -> connected.show(route)
+            is InformationRequest.Workflow -> showProposal(route.calls)
             is InformationRequest.UseAndroid -> showProposal(listOf(route.call))
             is InformationRequest.FindInstalledApp -> openApps(route.name)
-            is InformationRequest.Explain -> {
-                val model = installed
-                if (model == null) {
-                    pendingQuestion = route.question
-                    searchQuery = route.question
-                    status = "Set up an offline model to answer this question."
+            is InformationRequest.Recall -> recall(route, readAloud)
+            is InformationRequest.Explain -> explain(route.question, readAloud)
+        }
+    }
+
+    private fun explain(question: String, readAloud: Boolean) {
+        val model = installed
+        if (model == null) {
+            pendingQuestion = question
+            searchQuery = question
+            status = "Set up an offline model to answer this question."
+        } else generate(model, question, readAloud)
+    }
+
+    private fun recall(request: InformationRequest.Recall, readAloud: Boolean) {
+        if (!androidTools.unlocked) {
+            status = "Unlock the phone to read saved memories."
+            return
+        }
+        launchWork("Saved memories could not be read.") { id ->
+            val matches = withContext(Dispatchers.IO) {
+                recalledMemories(
+                    MemoryRepository.create(applicationContext).recent(),
+                    request.topic, personal = request.fallbackQuestion != null,
+                )
+            }
+            if (id == workId && power.enabled && androidTools.unlocked) {
+                val fallback = request.fallbackQuestion
+                if (matches.isEmpty() && fallback != null) {
+                    explain(fallback, readAloud)
                 } else {
-                    generate(model, route.question, readAloud)
+                    memoryAnswer = matches.isNotEmpty()
+                    answerSource = "Saved memories · On device"
+                    answer = formatMemories(matches)
+                    if (readAloud) speak(answer)
                 }
             }
         }
@@ -648,7 +655,10 @@ class MainActivity : ComponentActivity() {
         }
         launchWork("The Android action failed.") { id ->
             val result = androidTools.execute(action)
-            if (id == workId) status = result
+            if (id == workId) {
+                    status = result
+                    if (action is AndroidAction.Note && power.enabled && androidTools.unlocked) proposed = tools.nextAfterSave()
+                }
         }
     }
 
@@ -739,6 +749,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun newConversation() {
+        memoryAnswer = false
         attachmentDraft.file = null
         connected.clear()
         clearProposal()

@@ -76,6 +76,12 @@ class AndroidCommunicationRoutes(
         return selectHeadsetInput(headset.address, inputs)
     }
 
+    fun wiredInputs(): List<Pair<Int, String>> =
+        audio.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .filter { it.type in setOf(AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY) }
+            .map { it.id to it.productName.toString().ifBlank { "Wired microphone" } }
+
     fun phoneInputId(): Int? =
         audio.getDevices(AudioManager.GET_DEVICES_INPUTS)
             .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }?.id

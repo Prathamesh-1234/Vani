@@ -123,6 +123,64 @@ class OfflineQuestionDeviceTest {
     }
 
     @Test
+    fun capturesFromAttachedWiredMicrophone() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("vaniWiredMic") == "true")
+        val context = app.activity
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        val input = audio.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).first { it.type in
+            setOf(android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY) }
+        AndroidPcmInput(context, input.id).use { mic ->
+            mic.start()
+            val pcm = ShortArray(320)
+            val end = android.os.SystemClock.elapsedRealtime() + 3000
+            var count = 0
+            while (count < 1600 && android.os.SystemClock.elapsedRealtime() < end) {
+                count += mic.read(pcm).coerceAtLeast(0)
+                Thread.sleep(10)
+            }
+            assertTrue("Expected samples on selected wired route", count >= 1600)
+        }
+    }
+
+    @Test
+    fun confirmedNoteAdvancesToTimerReview() {
+        val note = "Vani workflow fixture ${java.util.UUID.randomUUID()}"
+        val repo = MemoryRepository.create(app.activity)
+        try {
+            app.onNode(hasSetTextAction()).performTextReplacement("Remember: $note then set a timer for 2 minutes")
+            app.onNode(hasText("Ask") and hasClickAction()).performClick()
+            app.onNodeWithText("Save note").performClick()
+            app.waitUntil(10000) {
+                app.onAllNodes(hasText("Open Clock")).fetchSemanticsNodes().isNotEmpty()
+            }
+            app.onNodeWithText("Cancel").performClick()
+            assertTrue(kotlinx.coroutines.runBlocking { repo.recent().any { it.text == note } })
+        } finally {
+            kotlinx.coroutines.runBlocking { repo.recent().filter { it.text == note }.forEach { repo.delete(it.id) } }
+        }
+    }
+
+    @Test
+    fun recallsAnEncryptedSavedNoteAfterRecreatingChat() {
+        val note = "My Vani fixture coffee order is espresso."
+        val repo = MemoryRepository.create(app.activity.applicationContext)
+        val id = kotlinx.coroutines.runBlocking { repo.save(note) }
+        try {
+            app.activityRule.scenario.recreate()
+            app.onNode(hasSetTextAction()).performTextReplacement("What do you remember about Vani fixture coffee?")
+            app.onNode(hasText("Ask") and hasClickAction()).performClick()
+            app.waitUntil(timeoutMillis = 10_000) {
+                app.onAllNodes(hasText(note, substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            app.onNodeWithText("Saved memories · On device").assertExists()
+            app.onNodeWithText("Search in browser").assertDoesNotExist()
+        } finally {
+            kotlinx.coroutines.runBlocking { repo.delete(id) }
+        }
+    }
+
+    @Test
     fun anOpenRequestShowsTheDirectoryAndBackReturnsToChat() {
         app.onNode(hasSetTextAction()).performTextReplacement("Open Future QA Fixture")
         app.onNode(hasText("Ask") and hasClickAction()).performClick()

@@ -63,7 +63,7 @@ import java.time.format.DateTimeFormatter
 class LocalToolsActivity : ComponentActivity() {
     companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
     internal enum class Page(val label: String, val icon: Int) {
-        Notes("Notes", R.drawable.ic_symbol_note_alt),
+        Notes("Memory", R.drawable.ic_symbol_note_alt),
         Calendar("Calendar", R.drawable.ic_symbol_calendar_month),
         Phone("Phone", R.drawable.ic_symbol_call),
         Maps("Maps", R.drawable.ic_symbol_map),
@@ -72,6 +72,9 @@ class LocalToolsActivity : ComponentActivity() {
     internal class Draft : ViewModel() {
         var calendarRequested = false
         var contactRequested = false
+        var exportingNoteId: String? = null
+        var importingNote = false
+        var memoryFilter by mutableStateOf("")
         var page by mutableStateOf(Page.Notes)
         var note by mutableStateOf("")
         var editing by mutableStateOf<String?>(null)
@@ -156,6 +159,45 @@ class LocalToolsActivity : ComponentActivity() {
         }
     }
 
+    private val importNote = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val requested = draft.importingNote
+        draft.importingNote = false
+        if (!requested || uri?.scheme != "content" || !isUnlocked() || note.isNotBlank()) {
+            if (requested && isUnlocked()) refreshNotes()
+            return@registerForActivityResult
+        }
+        runIo({
+            val selected = inspectAttachment(contentResolver, uri)
+            val imported = readAttachment(contentResolver, selected)
+            imported to MemoryRepository.create(applicationContext).recent()
+        }) { (imported, saved) ->
+            notes = saved
+            note = imported.text
+            message = if (imported.excerpt) "Imported the first 1,800 characters. Review before saving."
+                else "Review the imported text before saving it to Memory."
+        }
+    }
+
+    private val exportNote = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        val id = draft.exportingNoteId
+        draft.exportingNoteId = null
+        if (id == null || uri?.scheme != "content" || !isUnlocked()) {
+            if (id != null && isUnlocked()) refreshNotes()
+            return@registerForActivityResult
+        }
+        runIo({
+            val saved = MemoryRepository.create(applicationContext).recent()
+            val memory = saved.firstOrNull { it.id == id }
+                ?: throw java.io.IOException("The memory is unavailable.")
+            contentResolver.openOutputStream(uri)?.use { it.write((memory.text + "\n").encodeToByteArray()) }
+                ?: throw java.io.IOException("The file could not be opened.")
+            saved
+        }) { saved ->
+            notes = saved
+            message = "Markdown file exported."
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -163,6 +205,9 @@ class LocalToolsActivity : ComponentActivity() {
             if (!enabled) {
                 calendarRequested = false
                 contactRequested = false
+                draft.exportingNoteId = null
+                draft.importingNote = false
+                draft.memoryFilter = ""
                 stopToolWork()
                 clearNoteEditor()
                 title = ""
@@ -178,7 +223,7 @@ class LocalToolsActivity : ComponentActivity() {
             VaniTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().imePadding().fillMaxSize()) {
-                        VaniHeader("Tools", "Notes, calendar, contacts and maps", power, onBack = ::finish)
+                        VaniHeader("Tools", "Memory, calendar, contacts and maps", power, onBack = ::finish)
                         if (!power.enabled) {
                             PausedVani(power, Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
                             return@Column
@@ -218,15 +263,32 @@ class LocalToolsActivity : ComponentActivity() {
                                         VaniActionLabel(R.drawable.ic_symbol_check, if (editing == null) "Save note" else "Save edit")
                                     }
                                     if (editing != null) TextButton(onClick = ::clearNoteEditor) { Text("Cancel edit") }
-                                    VaniSectionTitle("Saved notes")
-                                    if (notes.isEmpty() && !busy) Text("Your notes will appear here.")
-                                    notes.forEach { item ->
+                                    TextButton(onClick = ::startMemoryImport, enabled = !busy && note.isBlank()) {
+                                        VaniActionLabel(R.drawable.ic_symbol_folder_open, "Import Markdown")
+                                    }
+                                    VaniSectionTitle("Saved memories")
+                                    if (notes.isEmpty() && !busy) {
+                                        Text("Save something here or say “Remember…” in chat.")
+                                    }
+                                    if (notes.isNotEmpty()) {
+                                        OutlinedTextField(
+                                            draft.memoryFilter, { draft.memoryFilter = it.take(100) },
+                                            label = { Text("Search memories") },
+                                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    val matches = notes.filter { it.text.contains(draft.memoryFilter.trim(), ignoreCase = true) }
+                                    if (matches.isEmpty() && notes.isNotEmpty()) Text("No saved memories match.")
+                                    matches.forEach { item ->
                                         HorizontalDivider()
                                         VaniSection {
                                             Text(item.text)
-                                            Row {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_edit, "Edit") }
                                                 TextButton(onClick = { pendingDelete = item }, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_delete, "Delete") }
+                                                TextButton(onClick = { startMemoryExport(item.id) }, enabled = !busy) {
+                                                    VaniActionLabel(R.drawable.ic_symbol_download, "Export Markdown")
+                                                }
                                             }
                                         }
                                     }
@@ -307,7 +369,7 @@ class LocalToolsActivity : ComponentActivity() {
                 page = Page.Phone
                 pickContact()
             }
-            else -> if (page == Page.Notes) refreshNotes()
+            else -> if (page == Page.Notes && !draft.importingNote && draft.exportingNoteId == null) refreshNotes()
         }
     }
 
@@ -332,6 +394,28 @@ class LocalToolsActivity : ComponentActivity() {
         notes = emptyList()
         pendingDelete = null
         message = ""
+    }
+
+    private fun startMemoryImport() {
+        if (!isUnlocked() || draft.importingNote || note.isNotBlank()) return
+        draft.importingNote = true
+        try {
+            importNote.launch(arrayOf("text/markdown", "text/plain"))
+        } catch (_: ActivityNotFoundException) {
+            draft.importingNote = false
+            message = "Android could not open the document picker."
+        }
+    }
+
+    private fun startMemoryExport(id: String) {
+        if (!isUnlocked() || draft.exportingNoteId != null) return
+        draft.exportingNoteId = id
+        try {
+            exportNote.launch("Vani memory.md")
+        } catch (_: ActivityNotFoundException) {
+            draft.exportingNoteId = null
+            message = "Android could not open the document picker."
+        }
     }
 
     private fun clearNoteEditor() {

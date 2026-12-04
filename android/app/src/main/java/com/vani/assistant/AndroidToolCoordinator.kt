@@ -55,9 +55,27 @@ class AndroidToolCoordinator(private val zone: ZoneId = ZoneId.systemDefault()) 
     private var pending: ActionOffer? = null
     private var sequence = 0L
 
+    private var remaining = emptyList<ActionOffer>()
+
+    fun nextAfterSave(): ActionOffer? {
+        if (pending != null) return null
+        val next = remaining.firstOrNull() ?: return null
+        remaining = remaining.drop(1)
+        pending = next
+        return next
+    }
+
     fun propose(calls: List<ModelToolCall>): ActionOffer? {
         clear()
-        val call = calls.singleOrNull() ?: return null
+        if (calls.size !in 1..3) return null
+        val offers = calls.map { validate(it) ?: return null }
+        // Only a committed local save can advance a plan. System handoffs are terminal.
+        if (offers.dropLast(1).any { it.action !is AndroidAction.Note }) return null
+        remaining = offers.drop(1)
+        return offers.first().also { pending = it }
+    }
+
+    private fun validate(call: ModelToolCall): ActionOffer? {
         val tool = DeviceCapability.entries.firstOrNull { it.wireName == call.name } ?: return null
         if (call.arguments.keys != tool.parameters.map { it.first }.toSet()) return null
         val arguments = CheckedArguments(call.arguments)
@@ -67,16 +85,17 @@ class AndroidToolCoordinator(private val zone: ZoneId = ZoneId.systemDefault()) 
             DeviceAgent.Navigation -> navigation(arguments)
             DeviceAgent.Device -> device(tool, arguments)
         } ?: return null
-        return ActionOffer(++sequence, tool.owner, action).also { pending = it }
+        return ActionOffer(++sequence, tool.owner, action)
     }
 
     fun confirm(offer: ActionOffer, unlocked: Boolean): AndroidAction? {
         if (pending != offer) return null
-        clear()
+        pending = null
+        if (!unlocked) clear()
         return offer.action.takeIf { unlocked }
     }
 
-    fun clear() { pending = null }
+    fun clear() { pending = null; remaining = emptyList() }
 
     private fun organizer(tool: DeviceCapability, arguments: CheckedArguments): AndroidAction? {
         return when (tool) {

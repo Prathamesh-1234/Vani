@@ -34,7 +34,7 @@ class ToolContinuityDeviceTest {
 
     @Test
     fun noteDraftSurvivesBackgroundAndRecreationButClearsOnPause() {
-        val note = app.onNode(hasSetTextAction())
+        val note = app.onNode(hasSetTextAction() and hasText("Note"))
         note.performTextReplacement("Unsaved continuity fixture")
         app.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         app.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)

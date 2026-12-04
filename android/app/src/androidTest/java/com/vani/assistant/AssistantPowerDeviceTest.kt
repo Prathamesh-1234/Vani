@@ -43,6 +43,7 @@ class AssistantPowerDeviceTest {
         app.onNodeWithText("Back to chat").performClick()
         app.onNodeWithText("Settings").performClick()
         app.onNodeWithText("Connected apps").assertExists()
+        app.onNodeWithText("Quick settings").assertDoesNotExist()
         app.onNodeWithText("Offline model").performClick()
         app.onNodeWithText("Offline answers").assertExists()
         app.onNodeWithText("Back to chat").performClick()
