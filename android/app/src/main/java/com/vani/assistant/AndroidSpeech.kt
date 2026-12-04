@@ -14,14 +14,20 @@ import java.util.Locale
 
 /** Foreground, single-command recognizer. Its callbacks and lifecycle stay on the main thread. */
 class AndroidCommandRecognizer(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private var timeout: Runnable? = null
     private var recognizer: SpeechRecognizer? = null
     private var generation = 0L
 
     fun listen(onTranscript: (String) -> Unit, onFailure: (Int) -> Unit): Boolean {
-        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
         stop()
         val request = generation
-        val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        val engine = try {
+            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } catch (_: RuntimeException) {
+            return false
+        }
         recognizer = engine
         engine.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
@@ -47,17 +53,31 @@ class AndroidCommandRecognizer(private val context: Context) {
             override fun onPartialResults(partialResults: Bundle?) = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
-        engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
-        })
+        try {
+            engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+            })
+        } catch (_: RuntimeException) {
+            stop()
+            return false
+        }
+        timeout = Runnable {
+            if (request == generation) {
+                stop()
+                onFailure(SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            }
+        }.also { main.postDelayed(it, 15_000) }
         return true
     }
 
     fun stop() {
         generation++
-        recognizer?.destroy()
+        timeout?.let(main::removeCallbacks)
+        timeout = null
+        val engine = recognizer
         recognizer = null
+        engine?.destroy()
     }
 }
 

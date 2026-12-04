@@ -3,7 +3,7 @@ package com.vani.assistant
 interface PcmInput : AutoCloseable {
     val format: PcmFormat
     fun start()
-    /** Blocking read into the supplied buffer. Negative values signal a device error. */
+    /** Reads samples into the buffer. Zero means no samples yet. Negative values signal a device error. */
     fun read(samples: ShortArray): Int
 }
 
@@ -25,8 +25,12 @@ class PcmCaptureLoop(private val samplesPerRead: Int) {
             while (isActive()) {
                 val count = source.read(buffer)
                 if (!isActive()) break
-                check(count in 1..buffer.size) { "PCM read failed ($count)." }
-                onFrame(buffer.copyOf(count), source.format)
+                check(count in 0..buffer.size) { "PCM read failed ($count)." }
+                if (count == 0) {
+                    Thread.sleep(10)
+                } else {
+                    onFrame(buffer.copyOf(count), source.format)
+                }
             }
         }
     }

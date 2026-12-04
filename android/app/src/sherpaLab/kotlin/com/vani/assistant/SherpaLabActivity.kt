@@ -81,6 +81,7 @@ class SherpaLabActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        waitingForMicrophone = savedInstanceState?.getBoolean("microphoneRequested") == true && power.enabled
         speech = OfflineSpeechOutput(this, communicationAudio = true)
         routes = AndroidCommunicationRoutes(
             this,
@@ -148,7 +149,10 @@ class SherpaLabActivity : ComponentActivity() {
                             ) {
                                 Text(if (busy) "Cancel" else "Ask by voice")
                             }
-                            ConnectedPanel(connected, connectedApps, ::present)
+                            ConnectedPanel(connected, connectedApps, ::present, openSettings = {
+                                startActivity(android.content.Intent(this@SherpaLabActivity, MainActivity::class.java)
+                                    .putExtra("connectedSetup", true))
+                            })
                             searchQuery?.takeIf { connectedApps.isAllowed(ConnectedApp.Browser) }?.let { query ->
                                 Button(onClick = {
                                     openApprovedApp(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, query)))
@@ -284,11 +288,8 @@ class SherpaLabActivity : ComponentActivity() {
         transcript = result.text
         when (val request = router.route(result.text)) {
             is InformationRequest.Direct -> present(request.text)
-            is InformationRequest.Weather, is InformationRequest.OpenApp -> connected.show(request)
-            is InformationRequest.Live -> {
-                status = "This question needs current sources."
-                searchQuery = request.query
-            }
+            is InformationRequest.Weather, is InformationRequest.OpenApp,
+            is InformationRequest.Live -> connected.show(request)
             is InformationRequest.UseAndroid -> showProposal(listOf(request.call))
             is InformationRequest.Explain -> answerOnDevice(request.question)
         }
@@ -453,6 +454,11 @@ class SherpaLabActivity : ComponentActivity() {
             }
         }
         speech.stop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("microphoneRequested", waitingForMicrophone)
     }
 
     override fun onStop() {

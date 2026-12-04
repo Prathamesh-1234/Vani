@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -59,7 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val power get() = (application as VaniApplication).power
@@ -87,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private var answerSource by mutableStateOf("")
     private var searchQuery by mutableStateOf<String?>(null)
     private var pendingQuestion: String? = null
+    private var showSetup by mutableStateOf(false)
     private var task: Job? = null
     private var answerWatchdog: Job? = null
     private var answerStage by mutableStateOf<LocalAnswerStage?>(null)
@@ -112,6 +112,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         recognizer = AndroidCommandRecognizer(this)
         speech = OfflineSpeechOutput(this)
+        waitingForMicrophone = savedInstanceState?.getBoolean("microphoneRequested") == true && power.enabled
+        waitingForModel = savedInstanceState?.getBoolean("modelRequested") == true && power.enabled
+        showSetup = savedInstanceState?.getBoolean("showSetup") == true ||
+            intent.getBooleanExtra("connectedSetup", false)
+        intent.removeExtra("connectedSetup")
         val vani = application as VaniApplication
         models = vani.modelFiles
         engine = vani.questions
@@ -141,7 +146,7 @@ class MainActivity : ComponentActivity() {
         val canAsk = power.enabled && !busy && !listening && input.isNotBlank()
         val focus = LocalFocusManager.current
         val submit = { focus.clearFocus(); ask() }
-        var showSetup by rememberSaveable { mutableStateOf(false) }
+
         val scroll = rememberScrollState()
         LaunchedEffect(submittedQuestion, showSetup) { scroll.scrollTo(0) }
         LaunchedEffect(power.enabled) { if (!power.enabled) focus.clearFocus() }
@@ -205,7 +210,7 @@ class MainActivity : ComponentActivity() {
                             AnswerProgressPanel(stage, draft = answer, onStop = { cancelWork() })
                         }
                         if (answer.isNotBlank()) AnswerCard()
-                        ConnectedPanel(connected, connectedApps, ::speak)
+                        ConnectedPanel(connected, connectedApps, ::speak, openSettings = { showSetup = true })
                         searchQuery?.let { query ->
                             if (!busy && connectedApps.isAllowed(ConnectedApp.Browser)) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }
                         }
@@ -352,11 +357,8 @@ class MainActivity : ComponentActivity() {
                 answerSource = "Local tool"
                 if (readAloud) speak(answer)
             }
-            is InformationRequest.Weather, is InformationRequest.OpenApp -> connected.show(route)
-            is InformationRequest.Live -> {
-                status = "This question needs current sources."
-                searchQuery = route.query
-            }
+            is InformationRequest.Weather, is InformationRequest.OpenApp,
+            is InformationRequest.Live -> connected.show(route)
             is InformationRequest.UseAndroid -> showProposal(listOf(route.call))
             is InformationRequest.Explain -> {
                 val model = installed
@@ -454,10 +456,19 @@ class MainActivity : ComponentActivity() {
             if (verifyReplacement) {
                 progress = null
                 status = "Checking that Gemma 4 can answer on this phone."
-                val trial = withTimeoutOrNull(LOCAL_ANSWER_TIMEOUT_MS) {
-                    engine.answer(LocalModel.GEMMA_4, "What is the capital of Japan? Reply with only the city name.", emptyList()) {}
+                val verificationWatchdog = lifecycleScope.launch {
+                    delay(LOCAL_ANSWER_TIMEOUT_MS)
+                    if (id == workId && busy) {
+                        cancelWork()
+                        status = "Gemma 4 verification timed out. Retry from Setup & tools."
+                    }
                 }
-                if (trial?.text?.trim()?.trimEnd('.')?.equals("Tokyo", ignoreCase = true) != true || trial.calls.isNotEmpty()) {
+                val trial = try {
+                    engine.answer(LocalModel.GEMMA_4, "What is the capital of Japan? Reply with only the city name.", emptyList()) {}
+                } finally {
+                    verificationWatchdog.cancel()
+                }
+                if (!trial.text.trim().trimEnd('.').equals("Tokyo", ignoreCase = true) || trial.calls.isNotEmpty()) {
                     status = "Gemma 4 did not pass the answer check. Try again from Offline model."
                     return@launchWork
                 }
@@ -592,6 +603,13 @@ class MainActivity : ComponentActivity() {
         speech.stop()
         listening = false
         cancelWork(keepDraft = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("microphoneRequested", waitingForMicrophone)
+        outState.putBoolean("modelRequested", waitingForModel)
+        outState.putBoolean("showSetup", showSetup)
     }
 
     override fun onStop() {

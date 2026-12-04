@@ -20,9 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal class ConnectedSession(
@@ -30,44 +33,60 @@ internal class ConnectedSession(
     private val client: WeatherClient = WeatherClient(),
 ) {
     private val app get() = activity.application as VaniApplication
+    private val review = ViewModelProvider(activity)[ConnectedReview::class.java]
     private var task: Job? = null
-    var request by mutableStateOf<InformationRequest?>(null)
-        private set
-    var choices by mutableStateOf<List<WeatherPlace>>(emptyList())
-        private set
-    var result by mutableStateOf<CityWeather?>(null)
-        private set
-    var error by mutableStateOf<String?>(null)
-        private set
+    private var deadline: Job? = null
+    private var attempt = 0L
     var loading by mutableStateOf(false)
         private set
 
+    val request get() = review.request
+    val choices get() = review.choices
+    val result get() = review.result
+    val error get() = review.error
+
+    internal class ConnectedReview : ViewModel() {
+        var request by mutableStateOf<InformationRequest?>(null)
+        var choices by mutableStateOf<List<WeatherPlace>>(emptyList())
+        var result by mutableStateOf<CityWeather?>(null)
+        var error by mutableStateOf<String?>(null)
+    }
+
     fun show(request: InformationRequest) {
         clear()
-        if (app.power.enabled) this.request = request
+        if (app.power.enabled) review.request = request
     }
 
     fun clear() {
-        val running = task
-        task = null
-        running?.cancel()
-        request = null
-        choices = emptyList()
-        result = null
-        error = null
-        loading = false
+        cancelLookup()
+        review.request = null
+        review.choices = emptyList()
+        review.result = null
+        review.error = null
     }
 
     fun stopForBackground() {
-        if (request !is InformationRequest.OpenApp) clear()
+        if (loading) {
+            cancelLookup()
+            review.error = "Weather lookup stopped. You can try again."
+        }
+    }
+
+    private fun cancelLookup() {
+        attempt++
+        deadline?.cancel()
+        task?.cancel()
+        deadline = null
+        task = null
+        loading = false
     }
 
     fun openSearch(action: AppHandoff) {
-        error = activity.openApprovedSearch(action)
+        review.error = activity.openApprovedSearch(action)
     }
 
     fun openBrowserResults(action: AppHandoff) {
-        error = activity.openApprovedBrowserSearch(action)
+        review.error = activity.openApprovedBrowserSearch(action)
     }
 
     fun search(city: String) = load {
@@ -76,39 +95,54 @@ internal class ConnectedSession(
             it.label.substringBefore(',').equals(city.substringBefore(',').trim(), ignoreCase = true)
         }
         when {
-            found.isEmpty() -> error = "No city matched. Try a city name or use browser search."
-            exact != null -> result = client.forecast(exact)
-            else -> choices = found
+            found.isEmpty() -> review.error = "No city matched. Check the spelling or add a region."
+            exact != null -> review.result = client.forecast(exact)
+            else -> review.choices = found
         }
     }
 
-    fun select(place: WeatherPlace) = load { result = client.forecast(place) }
+    fun select(place: WeatherPlace) = load { review.result = client.forecast(place) }
 
     fun open(app: ConnectedApp, url: String) {
-        error = activity.openApprovedApp(app, url)
+        review.error = activity.openApprovedApp(app, url)
     }
 
     private fun load(action: suspend () -> Unit) {
-        if (!app.power.enabled || !BuildConfig.DEBUG || loading) return
-        val current = request ?: return
+        if (!app.power.enabled || !BuildConfig.DEBUG || loading || request == null) return
+        val id = ++attempt
         loading = true
-        error = null
+        review.error = null
+        deadline = activity.lifecycleScope.launch {
+            delay(15_000)
+            if (id == attempt) {
+                cancelLookup()
+                review.error = "Weather lookup timed out. You can try again."
+            }
+        }
         task = activity.lifecycleScope.launch {
             try {
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error = "Weather is unavailable. Try again or search in the browser."
+                if (id == attempt) review.error = "Weather is unavailable. You can try again."
             } finally {
-                if (request === current) loading = false
+                if (id == attempt) {
+                    deadline?.cancel()
+                    loading = false
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun ConnectedPanel(session: ConnectedSession, apps: ConnectedApps, speak: (String) -> Unit) {
+internal fun ConnectedPanel(
+    session: ConnectedSession,
+    apps: ConnectedApps,
+    speak: (String) -> Unit,
+    openSettings: () -> Unit,
+) {
     val request = session.request ?: return
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,10 +178,10 @@ internal fun ConnectedPanel(session: ConnectedSession, apps: ConnectedApps, spea
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("Checking online weather…")
                         TextButton(onClick = session::clear) { Text("Cancel weather lookup") }
-                    } else if (apps.isAllowed(ConnectedApp.Browser)) {
-                        TextButton(onClick = {
+                    } else if (result == null) {
+                        BrowserSearchAction(apps, openSettings) {
                             session.open(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, "weather in ${request.city}")))
-                        }) { Text("Search in browser") }
+                        }
                     }
                 }
                 is InformationRequest.OpenApp -> {
@@ -163,12 +197,28 @@ internal fun ConnectedPanel(session: ConnectedSession, apps: ConnectedApps, spea
                         }
                     } else {
                         Text("Allow ${action.app.title} in Setup & tools to open this search.")
+                        TextButton(onClick = openSettings) { Text("Open connected app settings") }
+                    }
+                }
+                is InformationRequest.Live -> {
+                    Text("This question needs current sources.")
+                    BrowserSearchAction(apps, openSettings) {
+                        session.open(ConnectedApp.Browser, handoffUrl(AppHandoff(ConnectedApp.Browser, request.query)))
                     }
                 }
                 else -> Unit
             }
             session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+    }
+}
+
+@Composable
+internal fun BrowserSearchAction(apps: ConnectedApps, openSettings: () -> Unit, search: () -> Unit) {
+    if (apps.isAllowed(ConnectedApp.Browser)) {
+        TextButton(onClick = search) { Text("Search in browser") }
+    } else {
+        TextButton(onClick = openSettings) { Text("Manage browser access") }
     }
 }
 

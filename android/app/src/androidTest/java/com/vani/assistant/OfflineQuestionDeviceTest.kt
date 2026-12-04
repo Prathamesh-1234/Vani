@@ -13,6 +13,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class OfflineQuestionDeviceTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    private val vani get() = app.activity.application as VaniApplication
+    private var originalPower = true
+
+    @Before
+    fun enable() = app.runOnIdle {
+        originalPower = vani.power.enabled
+        vani.power.setEnabled(true)
+    }
+
+    @After
+    fun restore() = app.runOnIdle { vani.power.setEnabled(originalPower) }
 
     @Test
     fun answersGeneralQuestionAndFollowUpWithInstalledModel() {
@@ -92,10 +106,22 @@ class OfflineQuestionDeviceTest {
 
     @Test
     fun currentInformationOffersBrowserWithoutLeavingApp() {
-        app.onNode(hasSetTextAction()).performTextReplacement("latest news for Pune")
-        app.onNode(hasText("Ask") and hasClickAction()).performClick()
-        app.onNodeWithText("This question needs current sources.").assertExists()
-        app.onNodeWithText("Search in browser").assertExists()
-        app.onNode(hasTestTag("local-answer")).assertDoesNotExist()
+        val apps = vani.connectedApps
+        val previous = app.runOnIdle { apps.isAllowed(ConnectedApp.Browser) }
+        try {
+            app.runOnIdle { apps.setAllowed(ConnectedApp.Browser, false) }
+            app.onNode(hasSetTextAction()).performTextReplacement("latest news for Pune")
+            app.onNode(hasText("Ask") and hasClickAction()).performClick()
+            app.onNodeWithText("This question needs current sources.").assertExists()
+            app.onNodeWithText("Search in browser").assertDoesNotExist()
+            app.onNodeWithText("Manage browser access").performClick()
+            app.onNodeWithText("Connected apps").assertExists()
+            app.runOnIdle { apps.setAllowed(ConnectedApp.Browser, true) }
+            app.onNodeWithText("Back to chat").performClick()
+            app.onNodeWithText("Search in browser").assertExists()
+            app.onNode(hasTestTag("local-answer")).assertDoesNotExist()
+        } finally {
+            app.runOnIdle { apps.setAllowed(ConnectedApp.Browser, previous) }
+        }
     }
 }

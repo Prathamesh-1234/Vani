@@ -59,7 +59,7 @@ class AndroidPcmInput(
 
     override fun read(samples: ShortArray): Int {
         check(!closed)
-        val count = recorder.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
+        val count = recorder.read(samples, 0, samples.size, AudioRecord.READ_NON_BLOCKING)
         if (count > 0) {
             check(recorder.routedDevice?.id == requiredInputId) { "Microphone route changed." }
         }

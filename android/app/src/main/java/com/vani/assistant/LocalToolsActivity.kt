@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,26 +52,61 @@ import java.time.format.DateTimeFormatter
 
 class LocalToolsActivity : ComponentActivity() {
     companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
-    private enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
+    internal enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
 
+    internal class Draft : ViewModel() {
+        var calendarRequested = false
+        var contactRequested = false
+        var page by mutableStateOf(Page.Notes)
+        var note by mutableStateOf("")
+        var editing by mutableStateOf<String?>(null)
+        var title by mutableStateOf("")
+        var date by mutableStateOf("")
+        var time by mutableStateOf("")
+        var number by mutableStateOf("")
+        var destination by mutableStateOf("")
+    }
+
+    private val draft by lazy { ViewModelProvider(this)[Draft::class.java] }
     private val power get() = (application as VaniApplication).power
     private var powerObserver: AutoCloseable? = null
     private var toolJob: Job? = null
     private var toolVersion = 0L
-    private var calendarRequested = false
-    private var contactRequested = false
-    private var page by mutableStateOf(Page.Notes)
+    private var writingNote = false
+    private var calendarRequested: Boolean
+        get() = draft.calendarRequested
+        set(value) { draft.calendarRequested = value }
+    private var contactRequested: Boolean
+        get() = draft.contactRequested
+        set(value) { draft.contactRequested = value }
+    private var page: Page
+        get() = draft.page
+        set(value) { draft.page = value }
     private var message by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var notes by mutableStateOf<List<SavedMemory>>(emptyList())
-    private var note by mutableStateOf("")
-    private var editing by mutableStateOf<String?>(null)
+    private var note: String
+        get() = draft.note
+        set(value) { draft.note = value }
+    private var editing: String?
+        get() = draft.editing
+        set(value) { draft.editing = value }
     private var pendingDelete by mutableStateOf<SavedMemory?>(null)
-    private var title by mutableStateOf("")
-    private var date by mutableStateOf("")
-    private var time by mutableStateOf("")
-    private var number by mutableStateOf("")
-    private var destination by mutableStateOf("")
+    private var title: String
+        get() = draft.title
+        set(value) { draft.title = value }
+    private var date: String
+        get() = draft.date
+        set(value) { draft.date = value }
+    private var time: String
+        get() = draft.time
+        set(value) { draft.time = value }
+    private var number: String
+        get() = draft.number
+        set(value) { draft.number = value }
+    private var destination: String
+        get() = draft.destination
+        set(value) { draft.destination = value }
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
 
     private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -97,6 +134,10 @@ class LocalToolsActivity : ComponentActivity() {
                     message = if (value == null) "No phone number was returned." else "Review the number before opening the dialer."
                 },
             )
+        } else if (it.resultCode == RESULT_OK) {
+            message = "The picker returned no usable phone number."
+        } else {
+            message = "No contact selected."
         }
     }
 
@@ -108,6 +149,13 @@ class LocalToolsActivity : ComponentActivity() {
                 calendarRequested = false
                 contactRequested = false
                 stopToolWork()
+                clearNoteEditor()
+                title = ""
+                date = ""
+                time = ""
+                number = ""
+                destination = ""
+                page = Page.Notes
             } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && page == Page.Notes) refreshNotes()
         }
         enableEdgeToEdge()
@@ -135,7 +183,8 @@ class LocalToolsActivity : ComponentActivity() {
                             }
                             when (page) {
                                 Page.Notes -> {
-                                    OutlinedTextField(note, { note = it.take(2_000) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(note, { note = it.take(2_000) }, readOnly = busy,
+                                        label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
                                         Text(if (editing == null) "Save note" else "Save edit")
                                     }
@@ -202,7 +251,9 @@ class LocalToolsActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        stopToolWork()
+        if (!writingNote) stopToolWork()
+        notes = emptyList()
+        pendingDelete = null
         super.onStop()
     }
 
@@ -213,11 +264,11 @@ class LocalToolsActivity : ComponentActivity() {
 
     private fun stopToolWork() {
         toolVersion++
+        writingNote = false
         toolJob?.cancel()
         toolJob = null
         busy = false
         notes = emptyList()
-        clearNoteEditor()
         pendingDelete = null
         message = ""
     }
@@ -232,7 +283,7 @@ class LocalToolsActivity : ComponentActivity() {
     private fun saveNote() {
         val content = note
         val id = editing
-        runIo({
+        runIo(write = true, work = {
             val memory = MemoryRepository.create(this)
             val saved = if (id == null) memory.save(content).isNotEmpty() else memory.edit(id, content)
             saved to memory.recent()
@@ -245,7 +296,7 @@ class LocalToolsActivity : ComponentActivity() {
 
     private fun deleteNote(id: String) {
         pendingDelete = null
-        runIo({
+        runIo(write = true, work = {
             val memory = MemoryRepository.create(this)
             memory.delete(id)
             memory.recent()
@@ -338,20 +389,27 @@ class LocalToolsActivity : ComponentActivity() {
         }
     }
 
-    private fun <T> runIo(work: suspend () -> T, success: (T) -> Unit) {
+    private fun <T> runIo(work: suspend () -> T, write: Boolean = false, success: (T) -> Unit) {
         if (busy || !isUnlocked()) return
         busy = true
+        writingNote = write
         val version = ++toolVersion
         toolJob = lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { work() }
-                if (version == toolVersion && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && isUnlocked()) success(result)
+                if (version == toolVersion && power.enabled &&
+                    (write || (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && isUnlocked()))
+                ) success(result)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
                 if (version == toolVersion && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) message = "This data is unavailable."
             } finally {
-                if (version == toolVersion) busy = false
+                if (version == toolVersion) {
+                    busy = false
+                    writingNote = false
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) notes = emptyList()
+                }
             }
         }
     }

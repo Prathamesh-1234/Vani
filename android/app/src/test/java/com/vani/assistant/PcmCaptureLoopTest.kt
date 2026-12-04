@@ -31,6 +31,16 @@ class PcmCaptureLoopTest {
     }
 
     @Test
+    fun silentInputStillAllowsCancellationAndReleasesTheMicrophone() {
+        val input = FakeInput(listOf(0, 0))
+        PcmCaptureLoop(4).capture(input, { input.numberOfReads < 2 }) { _, _ ->
+            error("An empty read must not produce an audio frame")
+        }
+        assertEquals(2, input.numberOfReads)
+        assertEquals(1, input.closed)
+    }
+
+    @Test
     fun dropsAudioReturnedAfterCancellation() {
         val input = FakeInput(listOf(2))
         var delivered = 0

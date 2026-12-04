@@ -12,6 +12,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +21,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ConnectedAssistantDeviceTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    private val vani get() = app.activity.application as VaniApplication
+    private var originalPower = true
+
+    @Before
+    fun enable() = app.runOnIdle {
+        originalPower = vani.power.enabled
+        vani.power.setEnabled(true)
+    }
+
+    @After
+    fun restore() = app.runOnIdle { vani.power.setEnabled(originalPower) }
 
     private fun ask(text: String) {
         app.onNode(hasSetTextAction()).performTextReplacement(text)
@@ -63,6 +77,7 @@ class ConnectedAssistantDeviceTest {
             app.onNodeWithText("Show Maps results").assertExists()
             app.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             app.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            app.activityRule.scenario.recreate()
             app.onNodeWithText("pharmacies near Kothrud").assertExists()
             app.onNodeWithText("Search in browser").assertExists()
         } finally {
