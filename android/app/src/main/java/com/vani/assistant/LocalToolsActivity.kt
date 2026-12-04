@@ -61,7 +61,16 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 class LocalToolsActivity : ComponentActivity() {
-    companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
+    companion object {
+        const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST"
+        private const val EXTRA_MEMORY_DRAFT = "com.vani.assistant.MEMORY_DRAFT"
+
+        fun reviewConversation(activity: android.app.Activity, input: String, reply: String) {
+            if (input.isBlank()) return
+            val text = if (reply.isBlank()) input else "You: $input\n\nVani: $reply"
+            activity.startActivity(Intent(activity, LocalToolsActivity::class.java).putExtra(EXTRA_MEMORY_DRAFT, text))
+        }
+    }
     internal enum class Page(val label: String, val icon: Int) {
         Notes("Memory", R.drawable.ic_symbol_note_alt),
         Calendar("Calendar", R.drawable.ic_symbol_calendar_month),
@@ -201,6 +210,12 @@ class LocalToolsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val conversation = intent.getStringExtra(EXTRA_MEMORY_DRAFT)
+        intent.removeExtra(EXTRA_MEMORY_DRAFT)
+        if (conversation != null && power.enabled && isUnlocked() && savedInstanceState == null) {
+            page = Page.Notes
+            note = conversation
+        }
         powerObserver = power.observe { enabled ->
             if (!enabled) {
                 calendarRequested = false
@@ -257,7 +272,7 @@ class LocalToolsActivity : ComponentActivity() {
                             when (page) {
                                 Page.Notes -> {
                                     VaniSectionTitle(if (editing == null) "Write a note" else "Edit note")
-                                    OutlinedTextField(note, { note = it.take(2_000) }, readOnly = busy,
+                                    OutlinedTextField(note, { note = it.take(MAX_MEMORY_CHARS) }, readOnly = busy,
                                         label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
                                         VaniActionLabel(R.drawable.ic_symbol_check, if (editing == null) "Save note" else "Save edit")

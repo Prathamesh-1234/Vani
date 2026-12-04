@@ -8,6 +8,7 @@ private val explicitRecall = Regex(
 )
 private val topicRecall = Regex("""^(?:recall|find (?:my )?(?:saved )?(?:memories|notes) about) (.+)$""", RegexOption.IGNORE_CASE)
 private val personalRecall = Regex("""^(?:what(?:'s| is| was| are| were)|where (?:is|was|are|were)|when (?:is|was|are|were)) my (.+)$""", RegexOption.IGNORE_CASE)
+private val itemLocation = Regex("""^where did I (?:put|leave|keep|store) (?:my|the) (.+)$""", RegexOption.IGNORE_CASE)
 private val words = Regex("""[\p{L}\p{N}]+""")
 private val filler = setOf("the", "and", "for", "that", "about", "remember", "saved", "find", "what", "your", "from")
 
@@ -17,6 +18,7 @@ internal fun memoryRequest(question: String): InformationRequest.Recall? {
         return InformationRequest.Recall(it.groupValues[1].trim().ifEmpty { null })
     }
     topicRecall.matchEntire(plain)?.let { return InformationRequest.Recall(it.groupValues[1].trim()) }
+    itemLocation.matchEntire(plain)?.let { return InformationRequest.Recall(it.groupValues[1].trim(), question) }
     personalRecall.matchEntire(plain)?.let { return InformationRequest.Recall(it.groupValues[1].trim(), question) }
     return null
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -158,6 +159,29 @@ class OfflineQuestionDeviceTest {
             assertTrue(kotlinx.coroutines.runBlocking { repo.recent().any { it.text == note } })
         } finally {
             kotlinx.coroutines.runBlocking { repo.recent().filter { it.text == note }.forEach { repo.delete(it.id) } }
+        }
+    }
+
+    @Test
+    fun savesSelectedConversationAndRemovesItFromMemory() {
+        val number = (100000..999999).random()
+        val question = "Calculate $number plus 2"
+        val expected = "You: $question\n\nVani: ${number + 2}"
+        val repo = MemoryRepository.create(app.activity)
+        try {
+            app.onNode(hasSetTextAction()).performTextReplacement(question)
+            app.onNode(hasText("Ask") and hasClickAction()).performClick()
+            app.onNodeWithText("Save conversation").performClick()
+            app.onNodeWithText("Save note").performClick()
+            app.waitUntil(10000) { kotlinx.coroutines.runBlocking { repo.recent().any { it.text == expected } } }
+            app.onNode(hasText("Search memories") and hasSetTextAction()).performTextReplacement(question)
+            app.onNodeWithText("Delete").performClick()
+            app.onNodeWithText("Delete", useUnmergedTree = true).let {
+                app.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
+            }
+            app.waitUntil(10000) { kotlinx.coroutines.runBlocking { repo.recent().none { it.text == expected } } }
+        } finally {
+            kotlinx.coroutines.runBlocking { repo.recent().filter { it.text == expected }.forEach { repo.delete(it.id) } }
         }
     }
 

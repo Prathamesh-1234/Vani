@@ -29,8 +29,10 @@ class RoomMemoryDeviceTest {
             assertFalse(guest.delete(id))
             assertTrue(owner.edit(id, "corrected note"))
             assertEquals("corrected note", owner.recent().single().text)
+            repeat(51) { owner.save("Newer fixture $it") }
+            assertEquals(id, recalledMemories(owner.recent(), "corrected").single().id)
             assertTrue(owner.delete(id))
-            assertTrue(owner.recent().isEmpty())
+            assertTrue(owner.recent().none { it.id == id })
         } finally {
             database.close()
         }

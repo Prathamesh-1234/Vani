@@ -21,6 +21,8 @@ class MemoryRecallTest {
 
     @Test
     fun personalQuestionsRecallMatchingNotesAndKeepUnrelatedNotesOut() {
+        val location = "Where did I put my passport?"
+        assertEquals(InformationRequest.Recall("passport", location), InformationRouter().route(location))
         val question = "What is my coffee order?"
         assertEquals(InformationRequest.Recall("coffee order", question), memoryRequest(question))
         assertEquals(listOf(coffee), recalledMemories(listOf(passport, coffee), "coffee order", personal = true))

@@ -269,6 +269,11 @@ class MainActivity : ComponentActivity() {
                             AnswerProgressPanel(stage, draft = answer, onStop = { cancelWork() })
                         }
                         if (answer.isNotBlank()) AnswerContent()
+                        if (submittedQuestion.isNotBlank() && !busy && !memoryAnswer) {
+                            TextButton(onClick = { LocalToolsActivity.reviewConversation(this@MainActivity, submittedQuestion, answer) }) {
+                                VaniActionLabel(R.drawable.ic_symbol_note_alt, if (answer.isBlank()) "Save input" else "Save conversation")
+                            }
+                        }
                         ConnectedPanel(connected, connectedApps, ::speak, openSettings = { openSettings(SettingsSection.Connected) })
                         searchQuery?.let { query ->
                             if (!busy && connectedApps.isAllowed(ConnectedApp.Browser)) TextButton(onClick = { openSearch(query) }) { Text("Search in browser") }

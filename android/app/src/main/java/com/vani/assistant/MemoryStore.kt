@@ -35,7 +35,7 @@ interface MemoryDao {
     @Insert
     suspend fun insert(row: MemoryRow)
 
-    @Query("SELECT * FROM saved_memory WHERE owner = :owner AND expiresAt > :now ORDER BY updatedAt DESC, id LIMIT 50")
+    @Query("SELECT * FROM saved_memory WHERE owner = :owner AND expiresAt > :now ORDER BY updatedAt DESC, id")
     suspend fun recent(owner: String, now: Long): List<MemoryRow>
 
     @Query("UPDATE saved_memory SET ciphertext = :data, updatedAt = :now WHERE owner = :owner AND id = :id AND expiresAt > :now")
@@ -89,6 +89,8 @@ internal class MemoryCipher(private val key: SecretKey) {
 
 data class SavedMemory(val id: String, val text: String, val updated: Instant)
 
+internal const val MAX_MEMORY_CHARS = 32_000
+
 internal class MemoryRepository(
     private val dao: MemoryDao,
     private val cipher: MemoryCipher,
@@ -116,7 +118,7 @@ internal class MemoryRepository(
         }
     }
 
-    private fun validated(text: String): String = text.trim().also { require(it.length in 1..2_000) }
+    private fun validated(text: String): String = text.trim().also { require(it.length in 1..MAX_MEMORY_CHARS) }
 
     companion object {
         private const val KEY_ALIAS = "vani.memory.v1"

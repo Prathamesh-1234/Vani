@@ -192,6 +192,9 @@ class SherpaLabActivity : ComponentActivity() {
                             if (transcript.isNotBlank()) VaniSection {
                                 VaniSectionTitle("You said")
                                 Text(transcript)
+                                if (!busy && !memoryAnswer) OutlinedButton(onClick = {
+                                    LocalToolsActivity.reviewConversation(this@SherpaLabActivity, transcript, answer)
+                                }) { Text(if (answer.isBlank()) "Save voice input" else "Save conversation") }
                             }
                             answerStage?.let { stage ->
                                 AnswerProgressPanel(stage, draft = answer, onStop = {
