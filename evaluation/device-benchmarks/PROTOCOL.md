@@ -91,3 +91,14 @@ Keep the phone unlocked and online. Use synthetic public queries. Record the vis
 | Browser and permission handling | Exercise a browser search, a disabled app, and a missing app handler. | The exact browser query appears. A blocked app opens nothing. A fallback requires Browser permission and preserves the original search. |
 
 If the external service returns zero results, an error, or results unrelated to the request, record that outcome instead of marking the search complete. The connected app remains responsible for what it displays. Vani can preserve the reviewed request for an explicit alternate search.
+
+## M35 acceptance run before further features
+
+| Check | Evidence required | Current run |
+|---|---|---|
+| Calendar | Save a uniquely named test event from Vani through Samsung Calendar, reopen it and verify the title and time. Remove the fixture afterward. | Awaiting device |
+| Call | From Vani, review the authorized number, open the dialer and place one call. Observe dialing or ringing and hang up. Keep the number out of reports. | Awaiting device |
+| Timer | Start a timer from Vani and observe two decreasing values in Clock. Cancel the test timer. | Awaiting device |
+| Memory | Keep the unlocked screen awake. Save a unique chat exchange, reopen chat, retrieve its contents, delete it via Memory, then verify the same query no longer returns it. Restore the prior screen timeout. | Awaiting device |
+| Wired voice | Speak a simple question through the selected wired microphone and confirm the correct spoken answer is audible through the earpiece. | Awaiting device |
+| Voice latency | Target a warm median under 3.0 seconds on ten simple offline questions per route. Record the cold first turn separately. On a shared acoustic recording, measure from the end of the last spoken syllable to the onset of Vani’s audible reply. Track each duration, median, worst case and unanswered turns. | No measurements yet |
