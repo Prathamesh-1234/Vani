@@ -99,3 +99,9 @@ Confirm whether the project is eligible for the non-commercial weather endpoint 
 ### Search handoff follow-up
 
 The first M35 pharmacy check established that Maps opened. It did not verify the query or inspect business results. The follow-up uses Android's [native Maps search intent](https://developer.android.com/guide/components/google-maps-intents#search-for-a-location), retains the complete reviewed query after returning, and offers an explicit browser retry where permission allows. The [external search verification checklist](../evaluation/device-benchmarks/PROTOCOL.md#verify-external-search-results) now requires the receiving screen to show the intended result. Vani does not claim that an external service found a result when the intent was merely accepted.
+
+#### Galaxy M35 result check, December 4, 2026
+
+The installed APK matched the Maps fix. From a fresh Maps launch, the exact Vani request “Find pharmacies near Kothrud” produced visible Maps listings for Green Pharmacy and Apollo Pharmacy Kothrud Pune. The accessibility dump exposed the search term but omitted the visible business cards, so the final screen was inspected directly. The previous HTTPS build also showed listings in a separate run, so a permanent failure of the old link was not reproduced.
+
+Android Back retained the Kothrud review. The device's Browser permission was off, so its retry remained hidden in that manual check. The permission-enabled retry and lifecycle behavior passed in the Connected Assistant instrumentation suite without changing the user's final settings. In total, 46 unit tests and 8 targeted M35 tests passed. Android Lint reported zero errors and 11 warnings. The results were displayed in Maps.
