@@ -92,6 +92,14 @@ test('providers use fixed HTTPS hosts, minimal field masks and source links', as
   assert.ok(calls.every(([, options]) => options.signal && options.redirect === 'error'));
 });
 
+test('discards oversized provider responses before parsing them', async () => {
+  const providers = createProviders({
+    searchKey: 'fixture',
+    fetcher: async () => Response.json({ web: { results: [] }, padding: 'x'.repeat(513 * 1024) }),
+  });
+  await assert.rejects(providers.search({ query: 'fixture' }), /size limit/);
+});
+
 test('verifies real RSA signatures, requested scope, audience and expiry', async () => {
   const issuer = 'https://issuer.example';
   const { privateKey, publicKey } = await generateKeyPair('RS256');

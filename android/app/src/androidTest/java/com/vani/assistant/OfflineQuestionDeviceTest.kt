@@ -1,5 +1,8 @@
 package com.vani.assistant
 
+import android.net.Uri
+import android.view.WindowManager
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -102,6 +105,21 @@ class OfflineQuestionDeviceTest {
             "VaniIntentBenchmark",
             "samples=${timings.size} extra_gemma_bypasses=${supported.size} p50_us=${timings[599] / 1_000} p95_us=${timings[1139] / 1_000}",
         )
+    }
+
+    @Test
+    fun attachedFileProtectsTheWindowUntilRemoved() {
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        app.runOnIdle {
+            ViewModelProvider(app.activity)[MainActivity.AttachmentDraft::class.java].file =
+                ChatAttachment(Uri.parse("content://test.example/fixture"), "Fixture", "text/plain")
+        }
+        app.onNodeWithText("Fixture").assertExists()
+        app.runOnIdle { assertTrue(app.activity.window.attributes.flags and secure != 0) }
+
+        app.onNodeWithText("Remove file").performClick()
+        app.onNodeWithText("Fixture").assertDoesNotExist()
+        app.runOnIdle { assertTrue(app.activity.window.attributes.flags and secure == 0) }
     }
 
     @Test

@@ -54,7 +54,7 @@ internal fun VaniDestination(
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
     ) {
         Column(
-            Modifier.heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+            Modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {

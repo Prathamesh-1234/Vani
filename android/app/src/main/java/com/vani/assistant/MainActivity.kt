@@ -7,10 +7,13 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.PersistableBundle
+import android.view.WindowManager
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.annotation.DrawableRes
@@ -47,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -134,6 +138,7 @@ class MainActivity : ComponentActivity() {
             launchWork("Could not attach this file. Try another file.") { id ->
                 val file = inspectAttachment(contentResolver, uri)
                 if (id == workId) {
+                    removeAttachment()
                     attachmentDraft.file = file
                     status = ""
                     searchQuery = null
@@ -185,6 +190,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun QuestionScreen() {
         val attachment = attachmentDraft.file
+        SideEffect {
+            if (attachment != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         val canAsk = power.enabled && !busy && !listening && input.isNotBlank() && attachment?.canReadAsText != false
         val canGoBack = showSetup || busy || listening || submittedQuestion.isNotBlank() ||
             attachment != null
@@ -241,7 +250,6 @@ class MainActivity : ComponentActivity() {
                         if (submittedQuestion.isBlank() && attachment == null) {
                             VaniCard(emphasized = true) {
                                 Text("How can I help?", style = MaterialTheme.typography.headlineLarge)
-                                Text("Type a question or tap Speak to ask out loud.")
                             }
                             VaniSectionTitle("Try asking")
                             StarterPrompt(R.drawable.ic_symbol_calculate, "Calculate", "What is 18% of 740?", submit)
@@ -289,7 +297,7 @@ class MainActivity : ComponentActivity() {
                                         else "You can share this file to an app that supports it.")
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         TextButton(onClick = { shareAttachment(file) }, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_share, "Share file") }
-                                        TextButton(onClick = { attachmentDraft.file = null }, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_close, "Remove file") }
+                                        TextButton(onClick = ::removeAttachment, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_close, "Remove file") }
                                     }
                                 }
                             }
@@ -375,8 +383,12 @@ class MainActivity : ComponentActivity() {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { speak(answer) }) { VaniActionLabel(R.drawable.ic_symbol_volume_up, "Read aloud") }
                         TextButton(onClick = {
-                            getSystemService(ClipboardManager::class.java)
-                                .setPrimaryClip(ClipData.newPlainText("Vani answer", answer))
+                            val clip = ClipData.newPlainText("Vani answer", answer).apply {
+                                description.extras = PersistableBundle().apply {
+                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                }
+                            }
+                            getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                             if (android.os.Build.VERSION.SDK_INT < 33) status = "Answer copied."
                         }) { VaniActionLabel(R.drawable.ic_symbol_content_copy, "Copy") }
                     }
@@ -388,7 +400,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SettingsScreen() {
         val canManage = !busy && !listening
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             SettingsSection.entries.forEach { section ->
                 FilterChip(
                     selected = settingsSection == section,
@@ -396,7 +411,6 @@ class MainActivity : ComponentActivity() {
                     label = { Text(section.label) },
                     leadingIcon = { VaniSymbol(section.icon, 18.dp) },
                     enabled = canManage,
-                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }
@@ -453,6 +467,17 @@ class MainActivity : ComponentActivity() {
         if (busy) cancelWork(keepDraft = false)
         if (listening) toggleVoiceInput()
         newConversation()
+    }
+
+    private fun removeAttachment() {
+        if (attachmentDraft.file == null) return
+        attachmentDraft.file = null
+        submittedQuestion = ""
+        answer = ""
+        answerSource = ""
+        status = ""
+        pendingQuestion = null
+        speech.stop()
     }
 
     private fun pickAttachment() {

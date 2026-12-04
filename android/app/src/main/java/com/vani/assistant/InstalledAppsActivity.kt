@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,19 +115,20 @@ class InstalledAppsActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                         VaniHeader("Apps", "Choose which apps Vani can open", power, onBack = ::finish)
                         if (!power.enabled) {
-                            PausedVani(power, Modifier.padding(horizontal = 18.dp))
+                            PausedVani(power, Modifier.padding(horizontal = 20.dp))
                             return@Column
                         }
                         OutlinedTextField(
                             filter, { filter = it.take(90) }, label = { Text("Find an installed app") },
                             leadingIcon = { VaniSymbol(R.drawable.ic_symbol_search) },
-                            singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                            singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                         )
-                        VaniNotice(status, Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                        VaniNotice(status, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
                         val matches = if (loading) emptyList() else apps.filter { it.label.contains(filter.trim(), ignoreCase = true) }
                         LazyColumn(
-                            Modifier.fillMaxSize().padding(horizontal = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (loading) item { Text("Finding apps…") }
                             if (!loading && matches.isEmpty()) item { Text("No installed app matches. Try another name.") }
@@ -148,7 +150,7 @@ class InstalledAppsActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Text("Allow Vani to open this app", Modifier.weight(1f),
+                                        Text("Allow opening", Modifier.weight(1f),
                                             style = MaterialTheme.typography.bodyMedium)
                                         Switch(
                                             checked = app.allowed,

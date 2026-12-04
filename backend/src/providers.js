@@ -1,3 +1,5 @@
+const MAX_PROVIDER_BYTES = 512 * 1024;
+
 export function createProviders({ searchKey, mapsKey, fetcher = fetch, timeout = 5_000, now = () => new Date() }) {
   async function call(url, options) {
     const response = await fetcher(url, {
@@ -5,8 +7,28 @@ export function createProviders({ searchKey, mapsKey, fetcher = fetch, timeout =
       redirect: 'error',
       signal: AbortSignal.timeout(timeout),
     });
-    if (!response.ok) throw new Error('Provider rejected the request.');
-    return response.json();
+    if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_PROVIDER_BYTES) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error('Provider returned an invalid response.');
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_PROVIDER_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error('Provider response exceeded the size limit.');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
   }
 
   function google(url, mask, body) {
