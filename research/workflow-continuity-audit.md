@@ -23,3 +23,15 @@ Use this checklist to repeat the Galaxy M35 walkthrough after an interruption fi
 - The updated APK installed over Wi-Fi. The weather schema, offline intent timing, and encrypted memory checks passed on the M35.
 - Drafts and reviewed queries survive screen recreation in memory. They are cleared by the master pause and do not survive Android terminating the process.
 - The voice and weather UI deadlines are 15 seconds. Gemma verification yields the UI after 90 seconds. Native model initialization can continue until its synchronous call returns.
+
+## Galaxy M35 follow-up
+
+- In the first unlocked instrumentation run, 14 of 15 tests passed. That covered Notes and Calendar draft restoration, the Maps review on Activity recreation, browser settings recovery, Gemma's typed answer and follow-up, and encrypted notes. The test for pausing during Gemma generation failed to find Ask after resuming. It passed when rerun on its own.
+- The live Pune lookup returned an Open-Meteo forecast with a provider timestamp. Maps visibly showed Green Pharmacy and Apollo Pharmacy for the Kothrud query. The Maps accessibility check only found the query, so the result cards were confirmed from the rendered screen.
+- The Contacts picker returned to Vani with cancellation feedback. Selecting an actual contact and checking the transferred number requires a user-chosen test contact.
+- Android listed Airdopes Alpha as a Bluetooth voice input and output. In the initial spoken test, Android released the idle voice route and Vani showed that the headset was unavailable. The follow-up change requests the route when the user taps Ask by voice and starts recording after Android confirms it.
+
+- On the updated APK, all 15 device tests passed together. The spoken “What time is it?” request was recognized through Airdopes Alpha, and the user heard the time through the earbuds. All 47 Android unit tests passed and lint found zero errors and 11 warnings.
+- Samsung Calendar returned event rows and opened the synthetic event in its draft editor. The event was left unsaved.
+- YouTube returned a NASA Apollo 11 video and Play Store showed Google Translate. Brave opened the exact Google query URL. The browser results themselves were not asserted.
+- After the user selected a contact, Vani filled the phone number field and displayed its review prompt. The test placed no call.

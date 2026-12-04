@@ -64,6 +64,8 @@ class SherpaLabActivity : ComponentActivity() {
     private val routeTimeout = Runnable { routeController.selectionTimedOut() }
     private var headsets by mutableStateOf<List<CommunicationRoute>>(emptyList())
     private var routeState by mutableStateOf<RouteState>(RouteState.Idle)
+    private var preferredHeadset by mutableStateOf<CommunicationRoute?>(null)
+    private var recordWhenRouted = false
     private var recognizer: SherpaStreamingRecognizer? = null
     private var operation: AtomicBoolean? = null
     private var busy by mutableStateOf(false)
@@ -74,7 +76,7 @@ class SherpaLabActivity : ComponentActivity() {
         val requested = waitingForMicrophone
         waitingForMicrophone = false
         if (requested && power.enabled) {
-            if (it) record()
+            if (it) requestRecording()
             else status = "Microphone access is needed for voice questions."
         }
     }
@@ -95,6 +97,8 @@ class SherpaLabActivity : ComponentActivity() {
         )
         routeController = RouteController(routes, ::onRouteStateChanged)
         refreshHeadsets()
+        val savedHeadsetId = savedInstanceState?.getInt("headsetId", -1)
+        preferredHeadset = headsets.firstOrNull { it.id == savedHeadsetId }
         powerObserver = power.observe { enabled ->
             if (!enabled) {
                 waitingForMicrophone = false
@@ -129,7 +133,7 @@ class SherpaLabActivity : ComponentActivity() {
                                     is RouteState.Active -> "Headset: ${route.route.label}"
                                     is RouteState.Selecting -> "Connecting: ${route.route.label}"
                                     RouteState.PhoneFallbackRequired -> "Headset unavailable. Choose an input."
-                                    RouteState.Idle -> "Input: phone microphone"
+                                    RouteState.Idle -> preferredHeadset?.let { "Headset: ${it.label}" } ?: "Input: phone microphone"
                                 },
                             )
                             headsets.forEach { headset ->
@@ -137,15 +141,14 @@ class SherpaLabActivity : ComponentActivity() {
                                     Text("Use ${headset.label}")
                                 }
                             }
-                            if (routeState != RouteState.Idle) {
+                            if (preferredHeadset != null || routeState != RouteState.Idle) {
                                 Button(onClick = ::usePhone, enabled = !busy) {
                                     Text("Use phone microphone")
                                 }
                             }
                             if (answerStage == null) Button(
                                 onClick = ::startOrCancel,
-                                enabled = busy || (routeState !is RouteState.Selecting &&
-                                    routeState != RouteState.PhoneFallbackRequired),
+                                enabled = routeState !is RouteState.Selecting,
                             ) {
                                 Text(if (busy) "Cancel" else "Ask by voice")
                             }
@@ -181,12 +184,15 @@ class SherpaLabActivity : ComponentActivity() {
     private fun selectHeadset(id: Int) {
         if (!power.enabled) return
         cancel()
-        routeController.selectHeadset(id)
-        routeController.routeChanged(routes.currentRouteId)
+        routeController.stop()
+        preferredHeadset = headsets.firstOrNull { it.id == id }
+        status = if (preferredHeadset == null) "The selected headset is unavailable."
+            else "Tap Ask by voice to connect the headset microphone."
     }
 
     private fun usePhone() {
         cancel()
+        preferredHeadset = null
         routeController.stop()
         status = "Tap to ask a question through the selected microphone."
     }
@@ -195,7 +201,16 @@ class SherpaLabActivity : ComponentActivity() {
         routeState = state
         main.removeCallbacks(routeTimeout)
         when (state) {
-            is RouteState.Selecting -> main.postDelayed(routeTimeout, 15_000)
+            is RouteState.Selecting -> {
+                status = "Connecting the headset microphone."
+                main.postDelayed(routeTimeout, 15_000)
+            }
+            is RouteState.Active -> {
+                if (recordWhenRouted) {
+                    recordWhenRouted = false
+                    record()
+                }
+            }
             RouteState.PhoneFallbackRequired -> {
                 cancel()
                 status = "The headset route was lost or could not connect."
@@ -209,11 +224,23 @@ class SherpaLabActivity : ComponentActivity() {
         if (busy) {
             cancel()
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            record()
+            requestRecording()
         } else {
             waitingForMicrophone = true
             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    private fun requestRecording() {
+        if (!power.enabled || busy || routes.isInCall || recordWhenRouted) return
+        val headset = preferredHeadset
+        if (headset == null || (routeState is RouteState.Active && routes.currentRouteId == headset.id)) {
+            record()
+            return
+        }
+        recordWhenRouted = true
+        routeController.selectHeadset(headset.id)
+        routeController.routeChanged(routes.currentRouteId)
     }
 
     private fun record() {
@@ -432,6 +459,7 @@ class SherpaLabActivity : ComponentActivity() {
     }
 
     private fun cancel(keepDraft: Boolean = false, timedOut: Boolean = false, background: Boolean = false) {
+        recordWhenRouted = false
         if (background) connected.stopForBackground() else connected.clear()
         clearProposal()
         operation?.set(false)
@@ -459,6 +487,7 @@ class SherpaLabActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("microphoneRequested", waitingForMicrophone)
+        preferredHeadset?.let { outState.putInt("headsetId", it.id) }
     }
 
     override fun onStop() {
