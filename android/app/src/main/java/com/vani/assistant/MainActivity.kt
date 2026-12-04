@@ -7,7 +7,6 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -385,7 +384,7 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick = {
                             val clip = ClipData.newPlainText("Vani answer", answer).apply {
                                 description.extras = PersistableBundle().apply {
-                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                    putBoolean("android.content.extra.IS_SENSITIVE", true)
                                 }
                             }
                             getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
