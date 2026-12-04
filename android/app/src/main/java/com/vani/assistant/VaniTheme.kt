@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
@@ -47,8 +49,7 @@ internal fun VaniHeader(
     Column(Modifier.fillMaxWidth()) {
         if (onBack != null) {
             TextButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp).heightIn(min = 48.dp)) {
-                Text("‹", style = MaterialTheme.typography.titleLarge)
-                Text(backLabel, Modifier.padding(start = 8.dp))
+                VaniActionLabel(R.drawable.ic_symbol_arrow_back, backLabel)
             }
         }
         Row(
@@ -90,10 +91,14 @@ internal fun VaniCard(
     emphasized: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    val colors = MaterialTheme.colorScheme
+    Card(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        colors = CardDefaults.cardColors(
+            containerColor = if (emphasized) colors.primaryContainer else colors.surfaceContainerLow,
+            contentColor = if (emphasized) colors.onPrimaryContainer else colors.onSurface,
+        ),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
     }
@@ -121,7 +126,7 @@ internal fun PausedVani(power: AssistantPower, modifier: Modifier = Modifier) {
     VaniCard(modifier) {
         VaniSectionTitle("Vani is paused")
         Text("Resume when you’re ready to ask a question or use a tool.", style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = { power.setEnabled(true) }) { Text("Resume Vani") }
+        Button(onClick = { power.setEnabled(true) }) { VaniActionLabel(R.drawable.ic_symbol_power_settings_new, "Resume Vani") }
     }
 }
 
@@ -130,6 +135,8 @@ private val VaniLight = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = Color(0xFFCEEDE1),
     onPrimaryContainer = Color(0xFF123C34),
+    secondaryContainer = Color(0xFFD9ECE6),
+    onSecondaryContainer = Color(0xFF1D3933),
     surface = Color(0xFFF7FAF8),
     surfaceContainer = Color(0xFFE5EFE9),
     surfaceContainerLow = Color(0xFFEEF4F0),
@@ -142,6 +149,8 @@ private val VaniDark = darkColorScheme(
     onPrimary = Color(0xFF07392F),
     primaryContainer = Color(0xFF244D41),
     onPrimaryContainer = Color(0xFFC8F3E5),
+    secondaryContainer = Color(0xFF304B44),
+    onSecondaryContainer = Color(0xFFCCE8DF),
     surface = Color(0xFF101B18),
     surfaceContainer = Color(0xFF1E2D28),
     surfaceContainerLow = Color(0xFF182521),

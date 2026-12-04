@@ -70,7 +70,7 @@ internal fun AnswerProgressPanel(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = onStop) { Text("Stop") }
+            TextButton(onClick = onStop) { VaniActionLabel(R.drawable.ic_symbol_stop_circle, "Stop") }
         }
     }
 }

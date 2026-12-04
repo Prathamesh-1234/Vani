@@ -134,7 +134,10 @@ class SherpaLabActivity : ComponentActivity() {
                                 enabled = routeState !is RouteState.Selecting,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(if (busy) "Cancel" else "Ask by voice")
+                                VaniActionLabel(
+                                    if (busy) R.drawable.ic_symbol_stop_circle else R.drawable.ic_symbol_mic,
+                                    if (busy) "Cancel" else "Ask by voice",
+                                )
                             }
                             VaniCard {
                                 VaniSectionTitle("Microphone")
@@ -149,11 +152,11 @@ class SherpaLabActivity : ComponentActivity() {
                                     OutlinedButton(
                                         onClick = { selectHeadset(headset.id) },
                                         enabled = !busy && routeState !is RouteState.Selecting,
-                                    ) { Text("Use ${headset.label}") }
+                                    ) { VaniActionLabel(R.drawable.ic_symbol_bluetooth, "Use ${headset.label}") }
                                 }
                                 if (preferredHeadset != null || routeState != RouteState.Idle) {
                                     OutlinedButton(onClick = ::usePhone, enabled = !busy && routeState !is RouteState.Selecting) {
-                                        Text("Use phone microphone")
+                                        VaniActionLabel(R.drawable.ic_symbol_phone_android, "Use phone microphone")
                                     }
                                 }
                             }

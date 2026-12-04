@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -99,7 +100,11 @@ class MainActivity : ComponentActivity() {
     private var pendingQuestion: String? = null
     private var showSetup by mutableStateOf(false)
     private var settingsSection by mutableStateOf(SettingsSection.Connected)
-    private enum class SettingsSection(val label: String) { Connected("Apps"), Offline("Offline model"), Controls("Quick settings") }
+    private enum class SettingsSection(val label: String, @get:DrawableRes val icon: Int) {
+        Connected("Apps", R.drawable.ic_symbol_apps),
+        Offline("Offline model", R.drawable.ic_symbol_download),
+        Controls("Quick settings", R.drawable.ic_symbol_tune),
+    }
 
     private var task: Job? = null
     private var answerWatchdog: Job? = null
@@ -205,15 +210,17 @@ class MainActivity : ComponentActivity() {
                     return@Column
                 }
                 if (!showSetup) {
-                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = ::openTools, enabled = !busy && !listening) { Text("Tools") }
-                        TextButton(onClick = { openApps() }, enabled = !busy && !listening) { Text("Apps") }
+                    val canNavigate = !busy && !listening
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VaniDestination(R.drawable.ic_symbol_build, "Tools", canNavigate, ::openTools, Modifier.weight(1f))
+                        VaniDestination(R.drawable.ic_symbol_apps, "Apps", canNavigate, { openApps() }, Modifier.weight(1f))
                         if (BuildConfig.SHERPA_LAB) {
-                            TextButton(onClick = ::openHeadset, enabled = !busy && !listening) { Text("Headset") }
+                            VaniDestination(R.drawable.ic_symbol_headphones, "Headset", canNavigate, ::openHeadset, Modifier.weight(1f))
                         }
-                        TextButton(onClick = { focus.clearFocus(); openSettings(SettingsSection.Connected) }, enabled = !busy && !listening) {
-                            Text("Settings")
-                        }
+                        VaniDestination(
+                            R.drawable.ic_symbol_settings, "Settings", canNavigate,
+                            { focus.clearFocus(); openSettings(SettingsSection.Connected) }, Modifier.weight(1f),
+                        )
                     }
                 }
                 Column(
@@ -237,10 +244,10 @@ class MainActivity : ComponentActivity() {
                                 Text("Type a question or tap Speak to ask out loud.")
                             }
                             VaniSectionTitle("Try asking")
-                            StarterPrompt("Calculate", "What is 18% of 740?", submit)
-                            StarterPrompt("Set a timer", "Give me ten minutes", submit)
-                            StarterPrompt("Check the weather", "Weather in Pune", submit)
-                            StarterPrompt("Explain a topic", "How do solar panels work?", submit)
+                            StarterPrompt(R.drawable.ic_symbol_calculate, "Calculate", "What is 18% of 740?", submit)
+                            StarterPrompt(R.drawable.ic_symbol_timer, "Set a timer", "Give me ten minutes", submit)
+                            StarterPrompt(R.drawable.ic_symbol_cloud, "Check the weather", "Weather in Pune", submit)
+                            StarterPrompt(R.drawable.ic_symbol_lightbulb, "Explain a topic", "How do solar panels work?", submit)
                         } else if (submittedQuestion.isNotBlank()) {
                             Surface(
                                 modifier = Modifier.align(Alignment.End).widthIn(max = 420.dp),
@@ -262,7 +269,7 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { openSettings(SettingsSection.Offline) }) { Text("Set up offline answers") }
                         }
                         if (submittedQuestion.isNotBlank() && !busy && !listening) {
-                            TextButton(onClick = ::newConversation) { Text("New conversation") }
+                            TextButton(onClick = ::newConversation) { VaniActionLabel(R.drawable.ic_symbol_add_comment, "New conversation") }
                         }
                     }
                 }
@@ -274,12 +281,15 @@ class MainActivity : ComponentActivity() {
                         ) {
                             attachment?.let { file ->
                                 VaniCard {
-                                    Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        VaniSymbol(R.drawable.ic_symbol_description)
+                                        Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                                    }
                                     Text(if (file.canReadAsText) "Ask about this file on your phone."
                                         else "You can share this file to an app that supports it.")
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = { shareAttachment(file) }, enabled = !busy && !listening) { Text("Share file") }
-                                        TextButton(onClick = { attachmentDraft.file = null }, enabled = !busy && !listening) { Text("Remove file") }
+                                        TextButton(onClick = { shareAttachment(file) }, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_share, "Share file") }
+                                        TextButton(onClick = { attachmentDraft.file = null }, enabled = !busy && !listening) { VaniActionLabel(R.drawable.ic_symbol_close, "Remove file") }
                                     }
                                 }
                             }
@@ -295,18 +305,27 @@ class MainActivity : ComponentActivity() {
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                 keyboardActions = KeyboardActions(onSend = { if (canAsk) submit() }),
                             )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 OutlinedButton(
                                     onClick = { focus.clearFocus(); toggleVoiceInput() },
                                     enabled = !busy,
                                     modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(if (listening) "Stop listening" else "Speak") }
+                                ) {
+                                    VaniActionLabel(
+                                        if (listening) R.drawable.ic_symbol_stop_circle else R.drawable.ic_symbol_mic,
+                                        if (listening) "Stop listening" else "Speak",
+                                    )
+                                }
                                 TextButton(
                                     onClick = ::pickAttachment,
                                     enabled = !busy && !listening,
                                     modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(if (attachment == null) "Attach" else "Replace") }
-                                Button(onClick = submit, enabled = canAsk, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ask") }
+                                ) { VaniActionLabel(R.drawable.ic_symbol_attach_file, if (attachment == null) "Attach" else "Replace") }
+                                Button(onClick = submit, enabled = canAsk, modifier = Modifier.heightIn(min = 48.dp)) { VaniActionLabel(R.drawable.ic_symbol_send, "Ask") }
                             }
                         }
                     }
@@ -316,7 +335,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun StarterPrompt(label: String, prompt: String, submit: () -> Unit) {
+    private fun StarterPrompt(@DrawableRes icon: Int, label: String, prompt: String, submit: () -> Unit) {
         Surface(
             onClick = { input = prompt; submit() },
             enabled = !busy && !listening,
@@ -324,9 +343,18 @@ class MainActivity : ComponentActivity() {
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
-                Text(prompt, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Box(Modifier.padding(10.dp)) { VaniSymbol(icon, 22.dp) }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    Text(prompt, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -344,13 +372,13 @@ class MainActivity : ComponentActivity() {
                 }
                 Text(answer, modifier = Modifier.testTag("local-answer"), style = MaterialTheme.typography.bodyLarge)
                 if (!busy) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { speak(answer) }) { Text("Read aloud") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { speak(answer) }) { VaniActionLabel(R.drawable.ic_symbol_volume_up, "Read aloud") }
                         TextButton(onClick = {
                             getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newPlainText("Vani answer", answer))
                             if (android.os.Build.VERSION.SDK_INT < 33) status = "Answer copied."
-                        }) { Text("Copy") }
+                        }) { VaniActionLabel(R.drawable.ic_symbol_content_copy, "Copy") }
                     }
                 }
             }
@@ -366,6 +394,7 @@ class MainActivity : ComponentActivity() {
                     selected = settingsSection == section,
                     onClick = { settingsSection = section },
                     label = { Text(section.label) },
+                    leadingIcon = { VaniSymbol(section.icon, 18.dp) },
                     enabled = canManage,
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
@@ -379,7 +408,7 @@ class MainActivity : ComponentActivity() {
                     VaniSectionTitle("Quick controls")
                     Text("Pause or resume Vani from Android’s Quick Settings.")
                     if (Build.VERSION.SDK_INT >= 33) {
-                        Button(enabled = canManage, onClick = ::requestPowerTile) { Text("Add Quick Settings control") }
+                        Button(enabled = canManage, onClick = ::requestPowerTile) { VaniActionLabel(R.drawable.ic_symbol_tune, "Add Quick Settings control") }
                     } else {
                         Text("Use the master switch at the top of Vani on this phone.")
                     }
@@ -396,7 +425,7 @@ class MainActivity : ComponentActivity() {
             Text("Download size: 2.59 GB", style = MaterialTheme.typography.bodySmall)
             Button(enabled = canManage, onClick = {
                 installModel(verifyReplacement = true) { callback -> models.download(LocalModel.GEMMA_4, callback) }
-            }) { Text("Download Gemma 4 E2B") }
+            }) { VaniActionLabel(R.drawable.ic_symbol_download, "Download Gemma 4 E2B") }
         } else if (installed != LocalModel.GEMMA_4) {
             Button(enabled = canManage, onClick = { installModel(verifyReplacement = true) }) {
                 Text("Verify Gemma 4 and switch")
@@ -406,7 +435,7 @@ class MainActivity : ComponentActivity() {
             TextButton(enabled = canManage, onClick = {
                 waitingForModel = true
                 modelPicker.launch(arrayOf("*/*"))
-            }) { Text("Import Gemma 3 1B model") }
+            }) { VaniActionLabel(R.drawable.ic_symbol_folder_open, "Import Gemma 3 1B model") }
             TextButton(enabled = canManage, onClick = ::openGemmaPage) { Text("Get the smaller Gemma model") }
         }
     }

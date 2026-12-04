@@ -26,8 +26,8 @@ internal fun ToolReview(
                 TextButton(onClick = onPause) { Text("Pause Vani") }
             }
         },
-        confirmButton = { Button(onClick = { confirm(offer) }) { Text(offer.action.confirmLabel()) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { confirm(offer) }) { VaniActionLabel(R.drawable.ic_symbol_check, offer.action.confirmLabel()) } },
+        dismissButton = { TextButton(onClick = dismiss) { VaniActionLabel(R.drawable.ic_symbol_close, "Cancel") } },
     )
 }
 

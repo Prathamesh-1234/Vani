@@ -154,7 +154,7 @@ internal fun ConnectedPanel(
                         Text("Model time ${result.localTime} (${result.zone})",
                             style = MaterialTheme.typography.bodySmall)
                         Text("Source: Open-Meteo", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { speak(result.summary) }) { Text("Read forecast aloud") }
+                        TextButton(onClick = { speak(result.summary) }) { VaniActionLabel(R.drawable.ic_symbol_volume_up, "Read forecast aloud") }
                         if (apps.isAllowed(ConnectedApp.Browser)) {
                             TextButton(onClick = {
                                 session.open(ConnectedApp.Browser, "https://open-meteo.com/")
@@ -169,7 +169,7 @@ internal fun ConnectedPanel(
                     }
                     !session.loading && BuildConfig.DEBUG -> {
                         Text("Share the city with Open-Meteo. The forecast uses the matching city's coordinates.")
-                        Button(onClick = { session.search(request.city) }) { Text("Get forecast online") }
+                        Button(onClick = { session.search(request.city) }) { VaniActionLabel(R.drawable.ic_symbol_cloud, "Get forecast online") }
                     }
                 }
                 if (session.loading) {
@@ -188,7 +188,10 @@ internal fun ConnectedPanel(
                 Text(action.query)
                 if (apps.isAllowed(action.app)) {
                     Button(onClick = { session.openSearch(action) }) {
-                        Text(if (action.app == ConnectedApp.Maps) "Show Maps results" else "Open ${action.app.title}")
+                        VaniActionLabel(
+                            if (action.app == ConnectedApp.Maps) R.drawable.ic_symbol_map else R.drawable.ic_symbol_open_in_new,
+                            if (action.app == ConnectedApp.Maps) "Show Maps results" else "Open ${action.app.title}",
+                        )
                     }
                     if (apps.isAllowed(ConnectedApp.Browser)) {
                         TextButton(onClick = { session.openBrowserResults(action) }) { Text("Search in browser") }
@@ -213,9 +216,9 @@ internal fun ConnectedPanel(
 @Composable
 internal fun BrowserSearchAction(apps: ConnectedApps, openSettings: () -> Unit, search: () -> Unit) {
     if (apps.isAllowed(ConnectedApp.Browser)) {
-        TextButton(onClick = search) { Text("Search in browser") }
+        TextButton(onClick = search) { VaniActionLabel(R.drawable.ic_symbol_language, "Search in browser") }
     } else {
-        TextButton(onClick = openSettings) { Text("Manage browser access") }
+        TextButton(onClick = openSettings) { VaniActionLabel(R.drawable.ic_symbol_settings, "Manage browser access") }
     }
 }
 

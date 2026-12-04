@@ -62,7 +62,12 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalLayoutApi::class)
 class LocalToolsActivity : ComponentActivity() {
     companion object { const val EXTRA_REQUEST = "com.vani.assistant.TOOL_REQUEST" }
-    internal enum class Page(val label: String) { Notes("Notes"), Calendar("Calendar"), Phone("Phone"), Maps("Maps") }
+    internal enum class Page(val label: String, val icon: Int) {
+        Notes("Notes", R.drawable.ic_symbol_note_alt),
+        Calendar("Calendar", R.drawable.ic_symbol_calendar_month),
+        Phone("Phone", R.drawable.ic_symbol_call),
+        Maps("Maps", R.drawable.ic_symbol_map),
+    }
 
     internal class Draft : ViewModel() {
         var calendarRequested = false
@@ -196,6 +201,7 @@ class LocalToolsActivity : ComponentActivity() {
                                             }
                                         },
                                         label = { Text(item.label) },
+                                        leadingIcon = { VaniSymbol(item.icon, 18.dp) },
                                     )
                                 }
                             }
@@ -207,7 +213,7 @@ class LocalToolsActivity : ComponentActivity() {
                                     OutlinedTextField(note, { note = it.take(2_000) }, readOnly = busy,
                                         label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = ::saveNote, enabled = !busy && note.isNotBlank()) {
-                                        Text(if (editing == null) "Save note" else "Save edit")
+                                        VaniActionLabel(R.drawable.ic_symbol_check, if (editing == null) "Save note" else "Save edit")
                                     }
                                     if (editing != null) TextButton(onClick = ::clearNoteEditor) { Text("Cancel edit") }
                                     VaniSectionTitle("Saved notes")
@@ -216,8 +222,8 @@ class LocalToolsActivity : ComponentActivity() {
                                         VaniCard {
                                             Text(item.text)
                                             Row {
-                                                TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { Text("Edit") }
-                                                TextButton(onClick = { pendingDelete = item }, enabled = !busy) { Text("Delete") }
+                                                TextButton(onClick = { editing = item.id; note = item.text }, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_edit, "Edit") }
+                                                TextButton(onClick = { pendingDelete = item }, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_delete, "Delete") }
                                             }
                                         }
                                     }
@@ -226,7 +232,7 @@ class LocalToolsActivity : ComponentActivity() {
                                     VaniCard {
                                         VaniSectionTitle("Your schedule")
                                         Text("Read events from the calendar on this phone.")
-                                        Button(onClick = ::fetchCalendar, enabled = !busy) { Text("Today's events") }
+                                        Button(onClick = ::fetchCalendar, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_calendar_month, "Today's events") }
                                     }
                                     VaniCard {
                                         VaniSectionTitle("Draft an event")
@@ -243,20 +249,20 @@ class LocalToolsActivity : ComponentActivity() {
                                             trailingIcon = { TextButton(onClick = ::pickDraftTime) { Text("Pick time") } },
                                             singleLine = true, modifier = Modifier.fillMaxWidth(),
                                         )
-                                        Button(onClick = ::openCalendarDraft) { Text("Review in Calendar") }
+                                        Button(onClick = ::openCalendarDraft) { VaniActionLabel(R.drawable.ic_symbol_open_in_new, "Review in Calendar") }
                                     }
                                 }
                                 Page.Phone -> {
                                     VaniCard {
                                         VaniSectionTitle("Prepare a call")
                                         Text("Pick a contact or type a number, then review it in the dialer.")
-                                        TextButton(onClick = ::pickContact, enabled = !busy) { Text("Choose contact number") }
+                                        TextButton(onClick = ::pickContact, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_call, "Choose contact number") }
                                         OutlinedTextField(
                                             number, { number = it.take(40) }, label = { Text("Phone number") },
                                             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                             modifier = Modifier.fillMaxWidth(),
                                         )
-                                        Button(onClick = ::openDialer, enabled = !busy) { Text("Open dialer") }
+                                        Button(onClick = ::openDialer, enabled = !busy) { VaniActionLabel(R.drawable.ic_symbol_call, "Open dialer") }
                                     }
                                 }
                                 Page.Maps -> {
@@ -267,7 +273,7 @@ class LocalToolsActivity : ComponentActivity() {
                                             placeholder = { Text("Place or address") }, singleLine = true,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
-                                        Button(onClick = ::openDirections) { Text("Open directions") }
+                                        Button(onClick = ::openDirections) { VaniActionLabel(R.drawable.ic_symbol_map, "Open directions") }
                                     }
                                 }
                             }

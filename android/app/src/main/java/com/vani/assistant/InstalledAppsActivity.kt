@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,12 +29,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +72,12 @@ private class InstalledApps(context: Context) {
                     installedAt, settings.getLong(name, -1L) == installedAt)
             }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+    }
+
+    fun icon(name: String): ImageBitmap? = try {
+        packages.getApplicationIcon(name).toBitmap(width = 96, height = 96).asImageBitmap()
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
     }
 
     fun setAllowed(app: InstalledApp, enabled: Boolean) {
@@ -107,6 +119,7 @@ class InstalledAppsActivity : ComponentActivity() {
                         }
                         OutlinedTextField(
                             filter, { filter = it.take(90) }, label = { Text("Find an installed app") },
+                            leadingIcon = { VaniSymbol(R.drawable.ic_symbol_search) },
                             singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                         )
                         VaniNotice(status, Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
@@ -119,7 +132,14 @@ class InstalledAppsActivity : ComponentActivity() {
                             if (!loading && matches.isEmpty()) item { Text("No installed app matches. Try another name.") }
                             items(matches, key = { it.packageName }) { app ->
                                 VaniCard {
-                                    VaniSectionTitle(app.label)
+                                    val icon by produceState<ImageBitmap?>(null, app.packageName, app.installedAt) {
+                                        value = withContext(Dispatchers.IO) { inventory.icon(app.packageName) }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(34.dp)) }
+                                            ?: VaniSymbol(R.drawable.ic_symbol_apps, 28.dp)
+                                        VaniSectionTitle(app.label)
+                                    }
                                     if (matches.any { it.packageName != app.packageName && it.label.equals(app.label, ignoreCase = true) }) {
                                         Text(app.packageName, style = MaterialTheme.typography.bodySmall)
                                     }
@@ -141,7 +161,7 @@ class InstalledAppsActivity : ComponentActivity() {
                                             modifier = Modifier.semantics { contentDescription = "Allow " + app.label },
                                         )
                                     }
-                                    if (app.allowed) Button(onClick = { open(app) }) { Text("Open " + app.label) }
+                                    if (app.allowed) Button(onClick = { open(app) }) { VaniActionLabel(R.drawable.ic_symbol_open_in_new, "Open " + app.label) }
                                 }
                             }
                         }
