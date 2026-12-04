@@ -33,5 +33,5 @@ Use this checklist to repeat the Galaxy M35 walkthrough after an interruption fi
 
 - On the updated APK, all 15 device tests passed together. The spoken “What time is it?” request was recognized through Airdopes Alpha, and the user heard the time through the earbuds. All 47 Android unit tests passed and lint found zero errors and 11 warnings.
 - Samsung Calendar returned event rows and opened the synthetic event in its draft editor. The event was left unsaved.
-- YouTube returned a NASA Apollo 11 video and Play Store showed Google Translate. Brave opened the exact Google query URL. The browser results themselves were not asserted.
+- YouTube returned a NASA Apollo 11 video and Play Store showed Google Translate. Brave displayed a Google results page with the Apollo 11 Mission Overview from NASA as a visible result for the exact query.
 - After the user selected a contact, Vani filled the phone number field and displayed its review prompt. The test placed no call.
